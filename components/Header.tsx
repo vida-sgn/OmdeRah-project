@@ -16,7 +16,7 @@ export default function Header() {
   };
 
   return (
-    <header className="w-full bg-white border-b border-[#DFE3EB] sticky top-0 z-50">
+    <header className="w-full bg-white border-b border-[#DFE3EB] sticky top-0 z-50" dir="rtl">
       <div className="max-w-[1280px] mx-auto px-6">
         <div className="h-[72px] flex items-center justify-between gap-6 border-b border-[#F1F3F7]">
           {/* لوگو */}
@@ -44,23 +44,25 @@ export default function Header() {
             </div>
           </div>
 
-          {/* ✅ دکمه‌ها: هر دو مودال رو باز می‌کنن */}
+          {/* دکمه‌های ورود / ثبت‌نام و ثبت درخواست خرید */}
           <div className="flex items-center gap-3 shrink-0">
             <button
+              type="button"
               onClick={() => openAuth("buyer")}
-              className="text-[13px] font-medium text-[#1D2433] hover:text-[#D92D43] px-3 py-2 transition-colors cursor-pointer"
+              className="text-[13px] font-medium text-[#1D2433] hover:text-[#D92D43] px-2 py-2 transition-colors cursor-pointer"
             >
               ورود
             </button>
 
-            <span className="w-[1px] h-5 bg-[#DFE3EB]" />
+            <span className="w-[1px] h-4 bg-[#DFE3EB]" />
 
-            <button
-              onClick={() => openAuth("buyer")}
-              className="text-[13px] font-medium text-[#687385] hover:text-[#D92D43] px-3 py-2 transition-colors cursor-pointer"
+            {/* کلیک روی ثبت‌نام مستقیم صفحه /login (تصویر ۶ فیگما) را باز می‌کند */}
+            <Link
+              href="/login"
+              className="text-[13px] font-medium text-[#1D2433] hover:text-[#D92D43] px-2 py-2 transition-colors"
             >
               ثبت‌نام
-            </button>
+            </Link>
 
             <Link
               href="/buyer/dashboard"
@@ -79,10 +81,10 @@ export default function Header() {
               <span>دسته‌بندی کالاها</span>
             </button>
             <Link href="/search" className="font-semibold text-[#D92D43]">کالاهای عمده</Link>
-            <Link href="/suppliers" className="text-[#687385] hover:text-[#1D2433] transition-colors">تأمین‌کنندگان</Link>
-            <Link href="/requests" className="text-[#687385] hover:text-[#1D2433] transition-colors">درخواست‌های خرید</Link>
+            <Link href="/search" className="text-[#687385] hover:text-[#1D2433] transition-colors">تأمین‌کنندگان</Link>
+            <Link href="/buyer/dashboard" className="text-[#687385] hover:text-[#1D2433] transition-colors">درخواست‌های خرید</Link>
             <Link href="/supplier-register" className="text-[#687385] hover:text-[#1D2433] transition-colors">فروشنده شوید</Link>
-            <Link href="/guide" className="text-[#687385] hover:text-[#1D2433] transition-colors">راهنمای خرید</Link>
+            <Link href="/seller/dashboard" className="text-[#687385] hover:text-[#1D2433] transition-colors">پنل فروشنده</Link>
           </nav>
           <div className="text-[12px] text-[#687385]">
             مشاوره خرید: <span className="font-medium text-[#1D2433] dir-ltr inline-block">۰۲۱-۹۱۰۸۲۰۰۰</span>
@@ -90,7 +92,6 @@ export default function Header() {
         </div>
       </div>
 
-      {/* مودال */}
       <AuthModal
         isOpen={isAuthOpen}
         onClose={() => setIsAuthOpen(false)}
