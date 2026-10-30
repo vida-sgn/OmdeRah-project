@@ -2,27 +2,75 @@
 @import "tw-animate-css";
 
 @theme {
-  --font-sans: var(--font-vazirmatn), sans-serif;
+  --font-sans: "Vazirmatn", "IRANSansX", "IRANSans", Tahoma, system-ui, sans-serif;
 
-  --color-brand-primary: #D92D43;
-  --color-brand-hover: #BC2338;
-  --color-brand-subtle: #FFF0F2;
+  --color-brand-primary: #d92d43;
+  --color-brand-hover: #bc2338;
+  --color-brand-subtle: #fff0f2;
+  --color-brand-line: #f5d0d6;
 
-  --color-text-primary: #1D2433;
+  --color-text-primary: #1d2433;
   --color-text-secondary: #687385;
+  --color-text-subtle: #98a2b3;
 
-  --color-border-default: #DFE3EB;
-  --color-surface-default: #FFFFFF;
-  --color-surface-canvas: #F7F8FA;
+  --color-border-default: #dfe3eb;
+  --color-border-soft: #f1f3f7;
 
-  --color-status-success: #169B62;
-  --color-status-critical: #D92D43;
-  --color-status-warning: #D9822B;
-  --color-status-info: #2E6BE6;
+  --color-surface-default: #ffffff;
+  --color-surface-muted: #fafbfd;
+  --color-surface-canvas: #f7f8fa;
+
+  --color-status-success: #169b62;
+  --color-status-critical: #d92d43;
+  --color-status-warning: #d9822b;
+  --color-status-info: #2e6be6;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  font-family: var(--font-vazirmatn), sans-serif;
-  background-color: #F7F8FA;
-  color: #1D2433;
+  font-family: var(--font-sans);
+  background-color: #f7f8fa;
+  color: #1d2433;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background-color: #ffe4e8;
+  color: #1d2433;
+}
+
+/* حلقه فوکوس یکسان برای کنترل‌های تعاملی و قابل استفاده با کیبورد */
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[role="switch"]:focus-visible,
+[role="tab"]:focus-visible {
+  outline: 2px solid rgb(217 45 67 / 0.45);
+  outline-offset: 2px;
+}
+
+/* نقشه لیفلت نباید روی هدر چسبان و مودال‌ها بیفتد */
+.leaflet-container {
+  z-index: 0;
+  font: inherit;
+}
+
+/* اسکرول‌بار نازک برای پنل‌های گفتگو و جدول‌های افقی */
+.thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.thin-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 9999px;
 }

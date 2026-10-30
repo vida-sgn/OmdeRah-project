@@ -1,61 +1,102 @@
 // components/SupplierSteps.tsx
+import Link from "next/link";
 import { Check } from "lucide-react";
+import { supplierSteps, totalSupplierSteps } from "@/lib/site";
+import { toPersianDigits } from "@/lib/format";
+import { cn } from "@/lib/cn";
 
-const toPersianDigits = (str: string | number): string =>
-  String(str).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
+interface SupplierStepsProps {
+  currentStep: number;
+  /** بعد از ارسال نهایی همه مرحله‌ها تکمیل‌شده نمایش داده می‌شوند */
+  allCompleted?: boolean;
+  className?: string;
+}
 
-const STEPS = [
-  { id: 1, label: "اطلاعات واقعی" },
-  { id: 2, label: "وضعیت حقوقی" },
-  { id: 3, label: "بررسی" },
-  { id: 4, label: "تأیید و ارسال" },
-];
-
-export default function SupplierSteps({ currentStep }: { currentStep: number }) {
+/** استپر چهارمرحله‌ای ثبت‌نام تأمین‌کننده؛ تنها نسخه مورد استفاده در هر چهار صفحه */
+export default function SupplierSteps({
+  currentStep,
+  allCompleted = false,
+  className,
+}: SupplierStepsProps) {
   return (
-    <div className="bg-white rounded-[16px] border border-[#DFE3EB] px-5 sm:px-8 py-5 shadow-xs overflow-x-auto">
-      <div className="flex items-center min-w-[560px]">
-        {STEPS.map((step, index) => {
-          const isActive = step.id === currentStep;
-          const isDone = step.id < currentStep;
+    <div
+      className={cn(
+        "overflow-x-auto rounded-[12px] border border-[#DFE3EB] bg-white px-6 py-4",
+        className
+      )}
+    >
+      <ol className="flex min-w-[640px] items-center justify-between">
+        {supplierSteps.map((step, index) => {
+          const isActive = !allCompleted && step.id === currentStep;
+          const isDone = allCompleted || step.id < currentStep;
+          const canNavigate = !allCompleted && step.id < currentStep;
+          const subLabel = isActive ? "مرحله جاری" : isDone ? "تکمیل‌شده" : "در ادامه";
+
+          const label = (
+            <>
+              <span
+                className={cn(
+                  "text-[12px] font-bold whitespace-nowrap",
+                  isActive
+                    ? "text-[#D92D43]"
+                    : isDone
+                      ? "text-[#1D2433]"
+                      : "text-[#687385]"
+                )}
+              >
+                {step.label}
+              </span>
+              <span className="text-[10px] text-[#98A2B3]">{subLabel}</span>
+            </>
+          );
+
           return (
-            <div
+            <li
               key={step.id}
-              className={`flex items-center ${index < STEPS.length - 1 ? "flex-1" : "shrink-0"}`}
+              className={cn(
+                "flex items-center",
+                index < totalSupplierSteps - 1 ? "flex-1" : "shrink-0"
+              )}
             >
-              <div className="flex items-center gap-2.5 shrink-0">
+              <div className="flex shrink-0 items-center gap-2.5">
                 <span
-                  className={`w-8 h-8 rounded-full flex items-center justify-center text-[13px] font-bold transition-colors ${
+                  className={cn(
+                    "flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-bold transition-colors",
                     isActive
-                      ? "bg-[#D92D43] text-white shadow-xs"
+                      ? "bg-[#D92D43] text-white"
                       : isDone
-                        ? "bg-[#ECFDF3] text-[#169B62]"
-                        : "bg-[#F1F3F7] text-[#98A2B3]"
-                  }`}
-                >
-                  {isDone ? (
-                    <Check className="w-4 h-4" strokeWidth={3} />
-                  ) : (
-                    toPersianDigits(step.id)
+                        ? "bg-[#344054] text-white"
+                        : "border border-[#DFE3EB] bg-[#F7F8FA] text-[#687385]"
                   )}
-                </span>
-                <span
-                  className={`text-[12px] font-bold whitespace-nowrap ${
-                    isActive ? "text-[#D92D43]" : isDone ? "text-[#169B62]" : "text-[#98A2B3]"
-                  }`}
+                  aria-current={isActive ? "step" : undefined}
                 >
-                  {step.label}
+                  {isDone ? <Check className="h-3.5 w-3.5" /> : toPersianDigits(step.id)}
                 </span>
+
+                {canNavigate ? (
+                  <Link
+                    href={step.href}
+                    className="flex flex-col gap-0.5 text-right leading-tight hover:opacity-80"
+                  >
+                    {label}
+                  </Link>
+                ) : (
+                  <span className="flex flex-col gap-0.5 text-right leading-tight">{label}</span>
+                )}
               </div>
-              {index < STEPS.length - 1 && (
+
+              {index < totalSupplierSteps - 1 && (
                 <span
-                  className={`flex-1 h-[2px] mx-4 rounded-full ${isDone ? "bg-[#169B62]" : "bg-[#F1F3F7]"}`}
+                  className={cn(
+                    "mx-5 h-[1px] flex-1",
+                    isDone ? "bg-[#344054]" : "bg-[#DFE3EB]"
+                  )}
                 />
               )}
-            </div>
+            </li>
           );
         })}
-      </div>
+      </ol>
     </div>
   );
 }

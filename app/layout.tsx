@@ -1,26 +1,29 @@
+// app/layout.tsx
 import type { Metadata } from "next";
-import { Vazirmatn } from "next/font/google";
 import "./globals.css";
 
-const vazirmatn = Vazirmatn({
-  subsets: ["arabic", "latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-vazirmatn",
-});
-
 export const metadata: Metadata = {
-  title: "عمده‌راه | بازار آنلاین خرید و فروش عمده",
-  description: "کالای مورد نیاز کسب‌وکارتان را پیدا کنید؛ قیمت بگیرید و بی‌واسطه معامله کنید.",
+  title: {
+    default: "عمده‌راه | بازار آنلاین خرید و فروش عمده",
+    template: "%s | عمده‌راه",
+  },
+  description: "پلتفرم ارتباط مستقیم خریداران عمده و تأمین‌کنندگان معتبر در سراسر ایران",
 };
 
 export default function RootLayout({
   children,
-}: Readonly<{
+}: {
   children: React.ReactNode;
-}>) {
+}) {
   return (
-    <html lang="fa" dir="rtl" className={vazirmatn.variable}>
-      <body className="font-sans bg-[#F7F8FA] text-[#1D2433] antialiased">
+    <html lang="fa" dir="rtl">
+      <body className="min-h-screen bg-[#F7F8FA] text-[#1D2433] antialiased">
+        {/* فونت وزیرمتن از CDN جی‌اس‌دلیور؛ در صورت قطع بودن، Tahoma جایگزین می‌شود */}
+        <link rel="preconnect" href="https://cdn.jsdelivr.net" crossOrigin="anonymous" />
+        <link
+          rel="stylesheet"
+          href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css"
+        />
         {children}
       </body>
     </html>

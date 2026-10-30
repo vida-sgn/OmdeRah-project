@@ -1,0 +1,10 @@
+// app/(auth)/login/layout.tsx
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "ورود یا ثبت‌نام",
+};
+
+export default function LoginLayout({ children }: { children: React.ReactNode }) {
+  return children;
+}

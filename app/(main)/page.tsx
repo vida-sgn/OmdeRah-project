@@ -1,0 +1,638 @@
+// app/(main)/page.tsx
+"use client";
+
+import { useState } from "react";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import {
+  Search,
+  X,
+  CheckCircle2,
+  Star,
+  MapPin,
+  Clock,
+  ShieldCheck,
+  MessageSquare,
+  BarChart3,
+  Headphones,
+  Wheat,
+  Laptop,
+  Package,
+  Factory,
+  Building2,
+  Box,
+  Shirt,
+  LayoutGrid,
+  Sprout,
+  Layers,
+  PackageOpen,
+  ArrowLeft,
+} from "lucide-react";
+import Badge, { type BadgeVariant } from "@/components/ui/Badge";
+import Button from "@/components/ui/Button";
+import Card from "@/components/ui/Card";
+import Chip from "@/components/ui/Chip";
+import ProductCard, { type ProductCardData } from "@/components/ProductCard";
+import SectionHeader from "@/components/SectionHeader";
+
+type Category = {
+  title: string;
+  count: string;
+  icon: React.ComponentType<{ className?: string }>;
+};
+
+type Supplier = {
+  id: number;
+  name: string;
+  description: string;
+  responseTime: string;
+  experience: string;
+  productsCount: string;
+  rating: string;
+  image: string;
+  categoryIcon: React.ComponentType<{ className?: string }>;
+};
+
+type BuyRequest = {
+  id: number;
+  title: string;
+  category: string;
+  amount: string;
+  city: string;
+  time: string;
+  offers: string;
+  status: string;
+  isUrgent: boolean;
+  icon: React.ComponentType<{ className?: string }>;
+};
+
+const CATEGORIES: Category[] = [
+  { title: "کشاورزی و غذایی", count: "۲۳,۰۰۰ کالا", icon: Wheat },
+  { title: "کالای الکترونیک", count: "۱۸,۵۰۰ کالا", icon: Laptop },
+  { title: "مواد اولیه", count: "۱۲,۴۰۰ کالا", icon: Package },
+  { title: "ماشین‌آلات صنعتی", count: "۵,۱۰۰ کالا", icon: Factory },
+  { title: "ساختمان و مصالح", count: "۷,۸۰۰ کالا", icon: Building2 },
+  { title: "بسته‌بندی", count: "۴,۶۰۰ کالا", icon: Box },
+  { title: "پوشاک و نساجی", count: "۹,۲۰۰ کالا", icon: Shirt },
+  { title: "سایر دسته‌ها", count: "۴,۳۰۰ کالا", icon: LayoutGrid },
+];
+
+const POPULAR_TAGS = ["برنج ایرانی", "پسته صادراتی", "لپ‌تاپ عمده", "گرانول پلی‌اتیلن"];
+
+const PRODUCTS: (ProductCardData & { badgeVariant: BadgeVariant })[] = [
+  {
+    id: 1,
+    title: "برنج طارم هاشمی درجه یک",
+    supplier: "شالیکوبی خوشه طلایی · مازندران",
+    minOrder: "۵۰۰ کیلوگرم",
+    price: "۱۲۸,۰۰۰",
+    pricePrefix: "از",
+    unit: "تومان / کیلوگرم",
+    badge: "پرفروش",
+    badgeVariant: "warning",
+    image:
+      "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=600&q=80",
+  },
+  {
+    id: 2,
+    title: "پسته اکبری صادراتی",
+    supplier: "خشکبار سبز کرمان · کرمان",
+    minOrder: "۱۰۰ کیلوگرم",
+    price: "۸۴۰,۰۰۰",
+    pricePrefix: "از",
+    unit: "تومان / کیلوگرم",
+    badge: "کیفیت صادراتی",
+    badgeVariant: "success",
+    image:
+      "https://images.unsplash.com/photo-1615485290382-441e4d049cb5?auto=format&fit=crop&w=600&q=80",
+  },
+  {
+    id: 3,
+    title: "لپ‌تاپ لنوو ThinkBook 15",
+    supplier: "تجارت دیجیتال آریا · تهران",
+    minOrder: "۱۰ دستگاه",
+    price: "۳۲,۵۰۰,۰۰۰",
+    pricePrefix: "از",
+    unit: "تومان / دستگاه",
+    badge: "قیمت همکاری",
+    badgeVariant: "info",
+    image:
+      "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=600&q=80",
+  },
+  {
+    id: 4,
+    title: "گرانول پلی‌اتیلن بادی HDPE",
+    supplier: "پترو پلیمر پارس · تهران",
+    minOrder: "۱ تن",
+    price: "۶۸,۰۰۰",
+    pricePrefix: "از",
+    unit: "تومان / کیلوگرم",
+    badge: "آماده ارسال",
+    badgeVariant: "success",
+    image:
+      "https://images.unsplash.com/photo-1587293852726-70cdb56c2866?auto=format&fit=crop&w=600&q=80",
+  },
+];
+
+const SUPPLIERS: Supplier[] = [
+  {
+    id: 1,
+    name: "خشکبار سبز کرمان",
+    description: "پسته، مغزها و خشکبار صادراتی · کرمان",
+    responseTime: "پاسخ‌گویی معمولاً در کمتر از ۲ ساعت",
+    experience: "۹ سال سابقه فعالیت",
+    productsCount: "۶۴ کالا",
+    rating: "۴.۸",
+    image:
+      "https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=600&q=80",
+    categoryIcon: Sprout,
+  },
+  {
+    id: 2,
+    name: "تجارت دیجیتال آریا",
+    description: "تأمین عمده لپ‌تاپ و تجهیزات دیجیتال · تهران",
+    responseTime: "پاسخ‌گویی معمولاً در کمتر از ۳ ساعت",
+    experience: "۵ سال سابقه فعالیت",
+    productsCount: "۱۲۰ کالا",
+    rating: "۴.۹",
+    image:
+      "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=600&q=80",
+    categoryIcon: Laptop,
+  },
+  {
+    id: 3,
+    name: "پترو پلیمر پارس",
+    description: "مواد اولیه و گرانول‌های پلیمری · تهران",
+    responseTime: "پاسخ‌گویی معمولاً در کمتر از ۴ ساعت",
+    experience: "۷ سال سابقه فعالیت",
+    productsCount: "۸۶ کالا",
+    rating: "۴.۸",
+    image:
+      "https://images.unsplash.com/photo-1513828583688-c52646db42da?auto=format&fit=crop&w=600&q=80",
+    categoryIcon: Layers,
+  },
+];
+
+const BUY_REQUESTS: BuyRequest[] = [
+  {
+    id: 1,
+    title: "خرید عمده برنج طارم ایرانی",
+    category: "کشاورزی و غذایی · خریدار تأییدشده",
+    amount: "۵ تن",
+    city: "مشهد",
+    time: "۳۰ دقیقه پیش",
+    offers: "۱۲ پیشنهاد",
+    status: "خرید فوری",
+    isUrgent: true,
+    icon: Wheat,
+  },
+  {
+    id: 2,
+    title: "خرید ورق فولادی گالوانیزه",
+    category: "مواد اولیه · خریدار تأییدشده",
+    amount: "۲۰ تن",
+    city: "تهران",
+    time: "۱ ساعت پیش",
+    offers: "۸ پیشنهاد",
+    status: "در حال دریافت پیشنهاد",
+    isUrgent: false,
+    icon: Layers,
+  },
+  {
+    id: 3,
+    title: "خرید کارتن پنج‌لایه صادراتی",
+    category: "بسته‌بندی · خریدار تأییدشده",
+    amount: "۱۰,۰۰۰ عدد",
+    city: "اصفهان",
+    time: "۳ ساعت پیش",
+    offers: "۶ پیشنهاد",
+    status: "در حال دریافت پیشنهاد",
+    isUrgent: false,
+    icon: PackageOpen,
+  },
+];
+
+const VALUE_PROPS = [
+  {
+    icon: ShieldCheck,
+    title: "تأمین‌کنندگان تأییدشده",
+    description: "هویت و اطلاعات کسب‌وکار فروشندگان بررسی می‌شود.",
+  },
+  {
+    icon: MessageSquare,
+    title: "ارتباط مستقیم و بی‌واسطه",
+    description: "با خود تولیدکننده یا عمده‌فروش مذاکره کنید؛ بدون هزینه واسطه.",
+  },
+  {
+    icon: BarChart3,
+    title: "مقایسه شفاف پیشنهادها",
+    description: "قیمت، کیفیت و شرایط تأمین را کنار هم بررسی کنید.",
+  },
+  {
+    icon: Headphones,
+    title: "پشتیبانی در مسیر خرید",
+    description: "از اولین استعلام تا انتخاب تأمین‌کننده، همراه شما هستیم.",
+  },
+];
+
+const HERO_STATS = [
+  { icon: Box, label: "بیش از ۱۲۰,۰۰۰ کالای عمده", tone: "text-[#169B62]" },
+  { icon: CheckCircle2, label: "بیش از ۸,۵۰۰ تأمین‌کننده", tone: "text-[#169B62]" },
+  { icon: MapPin, label: "پوشش سراسر ایران", tone: "text-[#D92D43]" },
+];
+
+export default function HomePage() {
+  const router = useRouter();
+  const [activeCategoryIdx, setActiveCategoryIdx] = useState(0);
+  const [activeTag, setActiveTag] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [savedProductIds, setSavedProductIds] = useState<Array<string | number>>([]);
+
+  const toggleSaveProduct = (id: string | number) => {
+    setSavedProductIds((previous) =>
+      previous.includes(id) ? previous.filter((item) => item !== id) : [...previous, id]
+    );
+  };
+
+  const selectTag = (tag: string) => {
+    const isSelected = activeTag === tag;
+    setActiveTag(isSelected ? "" : tag);
+    setSearchQuery(isSelected ? "" : tag);
+  };
+
+  const submitSearch = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmed = searchQuery.trim();
+    router.push(trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : "/search");
+  };
+
+  return (
+    <div className="min-h-screen w-full bg-[#F7F8FA]">
+      <main className="w-full">
+        {/* ================= ۱. HERO ================= */}
+        <section className="border-b border-[#DFE3EB] bg-gradient-to-b from-[#FFF5F6] via-white to-white px-6 py-14">
+          <div className="mx-auto max-w-[820px] space-y-5 text-center">
+            <div className="inline-flex items-center gap-2 text-[12px] font-semibold text-[#D92D43]">
+              <span aria-hidden="true" className="h-[1px] w-6 bg-[#F5B7B1]" />
+              <span>ارتباط مستقیم، فرصت‌های بزرگ‌تر</span>
+              <span aria-hidden="true" className="h-[1px] w-6 bg-[#F5B7B1]" />
+            </div>
+
+            <h1 className="text-[32px] font-bold leading-tight text-[#1D2433] md:text-[36px]">
+              خرید عمده، <span className="text-[#D92D43]">یک جستجو</span> تا تأمین‌کننده
+            </h1>
+
+            <p className="text-[14px] text-[#687385]">
+              کالای مورد نیاز کسب‌وکارتان را پیدا کنید؛ قیمت بگیرید و بی‌واسطه معامله کنید.
+            </p>
+
+            <form
+              onSubmit={submitSearch}
+              role="search"
+              className="mx-auto mt-6 flex max-w-[720px] flex-col items-center gap-2 rounded-[12px] border border-[#DFE3EB] bg-white p-2 shadow-sm transition-colors focus-within:border-[#D92D43] sm:flex-row"
+            >
+              <div className="flex w-full flex-1 items-center px-3">
+                <Search aria-hidden="true" className="ml-2.5 h-5 w-5 shrink-0 text-[#687385]" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder="نام کالا، دسته‌بندی یا تأمین‌کننده را جستجو کنید..."
+                  aria-label="جستجوی کالای عمده"
+                  className="w-full bg-transparent py-2 text-[13px] text-[#1D2433] placeholder-[#687385] focus:outline-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    aria-label="پاک کردن جستجو"
+                    className="cursor-pointer text-[#687385] hover:text-[#1D2433]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+
+              <Button type="submit" variant="primary" size="md" className="w-full sm:w-auto">
+                جستجو
+              </Button>
+            </form>
+
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-2 text-[12px]">
+              <span className="text-[#687385]">جستجوهای پرطرفدار:</span>
+              {POPULAR_TAGS.map((tag) => (
+                <Chip
+                  key={tag}
+                  size="xs"
+                  active={activeTag === tag}
+                  removable={activeTag === tag}
+                  onClick={() => selectTag(tag)}
+                >
+                  {tag}
+                </Chip>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-6 pt-3 text-[12px] text-[#687385]">
+              {HERO_STATS.map((stat) => {
+                const Icon = stat.icon;
+                return (
+                  <div key={stat.label} className="flex items-center gap-1.5">
+                    <Icon className={`h-4 w-4 ${stat.tone}`} />
+                    <span>{stat.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        <div className="mx-auto max-w-[1280px] space-y-14 px-6 py-12">
+          {/* ================= ۲. دسته‌بندی‌ها ================= */}
+          <section className="space-y-5">
+            <SectionHeader
+              title="بازار کسب‌وکار شما"
+              description="از محصولات کشاورزی تا مواد اولیه؛ همه در یک بازار"
+              href="/search"
+              linkLabel="همه دسته‌بندی‌ها"
+            />
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+              {CATEGORIES.map((category, index) => {
+                const Icon = category.icon;
+                const isActive = activeCategoryIdx === index;
+
+                return (
+                  <Card
+                    key={category.title}
+                    as="article"
+                    padding="sm"
+                    interactive
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isActive}
+                    onClick={() => setActiveCategoryIdx(index)}
+                    onKeyDown={(event: React.KeyboardEvent) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setActiveCategoryIdx(index);
+                      }
+                    }}
+                    className={`flex cursor-pointer flex-col items-center justify-center gap-2 text-center ${
+                      isActive ? "border-[#D92D43] bg-[#FFF5F6] shadow-2xs" : ""
+                    }`}
+                  >
+                    <span
+                      className={`flex h-9 w-9 items-center justify-center rounded-[8px] transition-colors ${
+                        isActive ? "bg-[#FFE4E8]" : "bg-[#F7F8FA]"
+                      }`}
+                    >
+                      <Icon
+                        className={`h-5 w-5 ${isActive ? "text-[#D92D43]" : "text-[#687385]"}`}
+                      />
+                    </span>
+                    <span className="mt-1 text-[12px] font-bold text-[#1D2433]">
+                      {category.title}
+                    </span>
+                    <span className="text-[11px] text-[#687385]">{category.count}</span>
+                  </Card>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* ================= ۳. پیشنهادهای منتخب ================= */}
+          <section className="space-y-5">
+            <SectionHeader
+              title="پیشنهادهای منتخب عمده"
+              description="قیمت‌های رقابتی، فروشندگان معتبر و موجودی آماده تأمین"
+              href="/search"
+              linkLabel="مشاهده همه کالاها"
+            />
+
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {PRODUCTS.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  saved={savedProductIds.includes(product.id)}
+                  onToggleSaved={toggleSaveProduct}
+                />
+              ))}
+            </div>
+          </section>
+
+          {/* ================= ۴. تأمین‌کنندگان معتبر ================= */}
+          <section className="space-y-5">
+            <SectionHeader
+              title="با خیال راحت، از معتبرها خرید کنید"
+              description="تأمین‌کنندگانی با هویت تأییدشده و سابقه روشن در تجارت عمده"
+              href="/search"
+              linkLabel="همه تأمین‌کنندگان"
+            />
+
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+              {SUPPLIERS.map((supplier) => {
+                const CategoryIcon = supplier.categoryIcon;
+
+                return (
+                  <Card
+                    key={supplier.id}
+                    as="article"
+                    padding="none"
+                    radius="xl"
+                    interactive
+                    className="flex flex-col overflow-hidden"
+                  >
+                    <div className="relative h-[115px] bg-[#F2F4F7]">
+                      <Image
+                        src={supplier.image}
+                        alt={supplier.name}
+                        fill
+                        sizes="(min-width: 768px) 33vw, 92vw"
+                        className="object-cover"
+                      />
+                    </div>
+
+                    <div className="flex flex-1 flex-col justify-between gap-4 p-5">
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="space-y-1.5 text-right">
+                            <h3 className="text-[16px] font-bold text-[#1D2433]">{supplier.name}</h3>
+                            <Badge
+                              variant="success"
+                              rounded="md"
+                              icon={<CheckCircle2 className="h-3.5 w-3.5" />}
+                            >
+                              هویت تأییدشده
+                            </Badge>
+                          </div>
+
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DFE3EB] bg-[#F7F8FA] text-[#169B62]">
+                            <CategoryIcon className="h-5 w-5" />
+                          </span>
+                        </div>
+
+                        <div className="space-y-1 pt-1 text-right">
+                          <p className="text-[13px] font-medium text-[#1D2433]">
+                            {supplier.description}
+                          </p>
+                          <p className="text-[12px] text-[#687385]">{supplier.responseTime}</p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-3.5 border-t border-[#F1F3F7] pt-3.5">
+                        <div className="flex items-center justify-between text-[12px] text-[#687385]">
+                          <span>{supplier.experience}</span>
+                          <span>{supplier.productsCount}</span>
+                          <span className="flex items-center gap-1 font-semibold text-[#1D2433]">
+                            {supplier.rating}
+                            <Star className="h-3.5 w-3.5 fill-[#F59E0B] text-[#F59E0B]" />
+                          </span>
+                        </div>
+
+                        <Button
+                          variant="outline-brand"
+                          size="sm"
+                          fullWidth
+                          href="/search"
+                          className="bg-[#F9FAFB]"
+                        >
+                          مشاهده فروشگاه
+                        </Button>
+                      </div>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* ================= ۵. درخواست‌های خرید فعال ================= */}
+          <section className="space-y-5">
+            <SectionHeader
+              title="تقاضای واقعی، فرصت‌های تازه"
+              description="درخواست‌های خرید فعال را ببینید و به مشتری بعدی‌تان پیشنهاد بدهید"
+              href="/buyer/dashboard"
+              linkLabel="همه درخواست‌ها"
+            />
+
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+              {BUY_REQUESTS.map((request) => {
+                const RequestIcon = request.icon;
+
+                return (
+                  <Card
+                    key={request.id}
+                    as="article"
+                    radius="xl"
+                    interactive
+                    className="flex flex-col justify-between"
+                  >
+                    <div className="space-y-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFF0F2] text-[#D92D43]">
+                          <RequestIcon className="h-5 w-5" />
+                        </span>
+                        <Badge
+                          variant={request.isUrgent ? "warning" : "success"}
+                          icon={
+                            request.isUrgent ? (
+                              <Clock className="h-3.5 w-3.5" />
+                            ) : (
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                            )
+                          }
+                        >
+                          {request.status}
+                        </Badge>
+                      </div>
+
+                      <div className="space-y-1.5 pt-1">
+                        <h3 className="text-[15px] font-bold text-[#1D2433]">{request.title}</h3>
+                        <p className="text-[12px] text-[#687385]">{request.category}</p>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-2 text-[13px]">
+                        <span className="font-bold text-[#1D2433]">مقدار: {request.amount}</span>
+                        <span className="flex items-center gap-1 text-[12px] text-[#687385]">
+                          <MapPin className="h-3.5 w-3.5" />
+                          {request.city}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 space-y-3.5 border-t border-[#F1F3F7] pt-4">
+                      <div className="flex items-center justify-between text-[12px]">
+                        <span className="text-[#687385]">{request.time}</span>
+                        <span className="font-medium text-[#169B62]">{request.offers}</span>
+                      </div>
+
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        fullWidth
+                        href="/chat"
+                        leftIcon={<ArrowLeft className="h-4 w-4" />}
+                        className="bg-[#F9FAFB]"
+                      >
+                        ارسال پیشنهاد قیمت
+                      </Button>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* ================= ۶. ویژگی‌های ارزشی ================= */}
+          <Card padding="lg" className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {VALUE_PROPS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div key={item.title} className="space-y-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[#FFF0F2]">
+                    <Icon className="h-4 w-4 text-[#D92D43]" />
+                  </span>
+                  <h4 className="text-[14px] font-bold text-[#1D2433]">{item.title}</h4>
+                  <p className="text-[12px] text-[#687385]">{item.description}</p>
+                </div>
+              );
+            })}
+          </Card>
+
+          {/* ================= ۷. بنر پایانی ================= */}
+          <section className="relative grid min-h-[210px] grid-cols-1 overflow-hidden rounded-[16px] bg-[#1D2433] text-white md:grid-cols-12">
+            <div className="z-10 flex flex-col justify-center space-y-3 bg-[#1D2433] p-8 md:col-span-7 md:p-10">
+              <span className="text-[12px] text-gray-300">برای خرید بعدی کسب‌وکارتان</span>
+              <h3 className="text-[22px] font-bold md:text-[25px]">
+                شما درخواست کنید؛ بازار پیشنهاد می‌دهد.
+              </h3>
+              <p className="max-w-lg text-[13px] leading-6 text-gray-300">
+                نیازتان را یک‌بار ثبت کنید و از چند تأمین‌کننده معتبر قیمت بگیرید. رایگان، سریع و
+                بدون واسطه.
+              </p>
+              <div className="flex items-center gap-4 pt-2">
+                <Button variant="primary" size="md" href="/buyer/dashboard">
+                  ثبت رایگان درخواست خرید
+                </Button>
+                <span className="text-[12px] text-gray-300">ثبت در کمتر از ۲ دقیقه</span>
+              </div>
+            </div>
+
+            <div className="relative min-h-[180px] md:col-span-5">
+              <Image
+                src="https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=900&q=80"
+                alt="انبار عمده‌راه"
+                fill
+                sizes="(min-width: 768px) 42vw, 92vw"
+                className="object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-r from-[#1D2433] via-[#1D2433]/30 to-transparent" />
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}

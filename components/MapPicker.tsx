@@ -6,6 +6,8 @@ import L from "leaflet";
 import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { Crosshair, MapPin, Search } from "lucide-react";
+import { brandPinIcon } from "@/components/map/pinIcon";
+import { toPersianDigits } from "@/lib/format";
 
 /* ---------- Types ---------- */
 
@@ -19,22 +21,6 @@ type SearchResult = {
   lat: string;
   lon: string;
 };
-
-/* ---------- Helpers ---------- */
-
-const toPersianDigits = (str: string | number): string =>
-  String(str).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
-
-// پین قرمز برند — بدون وابستگی به آیکون‌های پیش‌فرض لیفلت
-const pinIcon = L.divIcon({
-  className: "",
-  html: `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M12 22s7-6.1 7-12a7 7 0 1 0-14 0c0 5.9 7 12 7 12z" fill="#D92D43" stroke="#ffffff" stroke-width="1.6"/>
-    <circle cx="12" cy="10" r="2.6" fill="#ffffff"/>
-  </svg>`,
-  iconSize: [34, 34],
-  iconAnchor: [17, 32],
-});
 
 /* ---------- کلیک روی نقشه ---------- */
 
@@ -137,23 +123,23 @@ export default function MapPicker({
   };
 
   return (
-    <div className="relative rounded-[10px] border border-[#DFE3EB] overflow-hidden bg-white">
-
-      {/* ---- نوار جستجو روی نقشه ---- */}
+    <div className="relative overflow-hidden rounded-[10px] border border-[#DFE3EB] bg-white">
+      {/* نوار جستجو روی نقشه */}
       <form
         onSubmit={handleSearch}
         dir="rtl"
-        className="absolute top-3 right-3 left-14 z-[1100] flex items-center gap-2"
+        className="absolute left-14 right-3 top-3 z-[1100] flex items-center gap-2"
       >
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-[#687385] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#687385]" />
           <input
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(event) => setQuery(event.target.value)}
             onFocus={() => results.length > 0 && setShowResults(true)}
             placeholder="جستجوی آدرس، محله یا شهر..."
-            className="w-full h-[40px] pr-9 pl-3 rounded-[8px] border border-[#DFE3EB] bg-white text-[12px] text-[#1D2433] placeholder-[#98A2B3] focus:outline-none focus:border-[#D92D43] shadow-sm"
+            aria-label="جستجوی آدرس روی نقشه"
+            className="h-[40px] w-full rounded-[8px] border border-[#DFE3EB] bg-white pl-3 pr-9 text-[12px] text-[#1D2433] shadow-sm placeholder-[#98A2B3] focus:border-[#D92D43] focus:outline-none"
           />
         </div>
         <button
@@ -161,12 +147,13 @@ export default function MapPicker({
           onClick={handleLocateMe}
           disabled={isLocating}
           title="استفاده از موقعیت فعلی من"
-          className="w-[40px] h-[40px] rounded-[8px] bg-white border border-[#DFE3EB] text-[#687385] hover:text-[#D92D43] hover:border-[#D92D43] flex items-center justify-center shrink-0 shadow-sm disabled:opacity-60 transition-colors cursor-pointer"
+          aria-label="استفاده از موقعیت فعلی من"
+          className="flex h-[40px] w-[40px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#DFE3EB] bg-white text-[#687385] shadow-sm transition-colors hover:border-[#D92D43] hover:text-[#D92D43] disabled:opacity-60"
         >
           {isLocating ? (
-            <span className="w-4 h-4 border-2 border-[#DFE3EB] border-t-[#D92D43] rounded-full animate-spin"></span>
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#DFE3EB] border-t-[#D92D43]" />
           ) : (
-            <Crosshair className="w-4 h-4" />
+            <Crosshair className="h-4 w-4" />
           )}
         </button>
       </form>
@@ -175,19 +162,19 @@ export default function MapPicker({
       {results.length > 0 && showResults && (
         <div
           dir="rtl"
-          className="absolute top-[54px] right-3 left-14 z-[1100] bg-white rounded-[8px] border border-[#DFE3EB] shadow-lg overflow-hidden max-h-[180px] overflow-y-auto"
+          className="thin-scrollbar absolute left-14 right-3 top-[54px] z-[1100] max-h-[180px] overflow-y-auto rounded-[8px] border border-[#DFE3EB] bg-white shadow-lg"
         >
-          {results.map((result, index) => (
+          {results.map((result) => (
             <button
-              key={index}
+              key={`${result.lat}-${result.lon}`}
               type="button"
               onClick={() => selectResult(result)}
-              className="w-full text-right px-3.5 py-2.5 border-b border-[#F1F3F7] last:border-b-0 hover:bg-[#FFF0F2] transition-colors cursor-pointer"
+              className="w-full cursor-pointer border-b border-[#F1F3F7] px-3.5 py-2.5 text-right transition-colors last:border-b-0 hover:bg-[#FFF0F2]"
             >
-              <p className="text-[12px] font-bold text-[#1D2433] leading-5 line-clamp-1">
+              <p className="line-clamp-1 text-[12px] font-bold leading-5 text-[#1D2433]">
                 {result.display_name.split(",")[0]}
               </p>
-              <p className="text-[11px] text-[#687385] leading-5 line-clamp-1">
+              <p className="line-clamp-1 text-[11px] leading-5 text-[#687385]">
                 {result.display_name}
               </p>
             </button>
@@ -195,13 +182,13 @@ export default function MapPicker({
         </div>
       )}
 
-      {/* ---- نقشه (LTR برای سازگاری داخلی لیفلت) ---- */}
+      {/* نقشه (LTR برای سازگاری داخلی لیفلت) */}
       <div dir="ltr">
         <MapContainer
-          center={[35.6892, 51.389]} // تهران
+          center={[35.6892, 51.389]}
           zoom={12}
           scrollWheelZoom
-          className="h-[300px] sm:h-[340px] w-full"
+          className="h-[300px] w-full sm:h-[340px]"
           ref={(map) => {
             mapRef.current = map;
           }}
@@ -214,7 +201,7 @@ export default function MapPicker({
           {position && (
             <Marker
               position={[position.lat, position.lng]}
-              icon={pinIcon}
+              icon={brandPinIcon}
               draggable
               eventHandlers={{
                 dragend(event) {
@@ -227,15 +214,15 @@ export default function MapPicker({
         </MapContainer>
       </div>
 
-      {/* ---- نوار وضعیت: آدرس تشخیص‌داده‌شده + مختصات ---- */}
+      {/* نوار وضعیت: آدرس تشخیص‌داده‌شده + مختصات */}
       <div
         dir="rtl"
-        className="flex items-center justify-between gap-3 px-4 py-3 border-t border-[#DFE3EB] bg-white"
+        className="flex items-center justify-between gap-3 border-t border-[#DFE3EB] bg-white px-4 py-3"
       >
         {position ? (
           <>
-            <div className="flex items-center gap-2 text-[11px] text-[#687385] min-w-0">
-              <MapPin className="w-4 h-4 text-[#D92D43] shrink-0" />
+            <div className="flex min-w-0 items-center gap-2 text-[11px] text-[#687385]">
+              <MapPin className="h-4 w-4 shrink-0 text-[#D92D43]" />
               {isReversing ? (
                 <span>در حال تشخیص آدرس...</span>
               ) : (
@@ -244,8 +231,9 @@ export default function MapPicker({
                 </span>
               )}
             </div>
-            <span className="text-[11px] font-bold text-[#1D2433] shrink-0" dir="ltr">
-              {toPersianDigits(position.lat.toFixed(4))}، {toPersianDigits(position.lng.toFixed(4))}
+            <span dir="ltr" className="shrink-0 text-[11px] font-bold text-[#1D2433]">
+              {toPersianDigits(position.lat.toFixed(4))}،{" "}
+              {toPersianDigits(position.lng.toFixed(4))}
             </span>
           </>
         ) : (
