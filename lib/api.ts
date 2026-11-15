@@ -33,6 +33,8 @@ export type ApiProduct = {
   supplier_name: string;
   supplier_location: string;
   province: string;
+  /** عنوان دسته از GET /api/categories؛ کالای بدون دسته رشته خالی دارد */
+  category: string;
   min_order_value: number;
   min_order_label: string;
   price_from: number;
@@ -43,6 +45,23 @@ export type ApiProduct = {
   rating_value: number;
   ready_to_ship: boolean;
   created_by: number | null;
+};
+
+/** یک قلم شمارش زنده کاتالوگ؛ GET /api/products/facets */
+export type ApiFacetCount = {
+  name: string;
+  count: number;
+};
+
+/** GET /api/products/facets: شمارش زنده استان‌ها و دسته‌های جدول کالاها */
+export type ApiProductFacets = {
+  provinces: ApiFacetCount[];
+  categories: ApiFacetCount[];
+};
+
+/** یک کالای ذخیره‌شده خریدار؛ کالا به‌همراه زمان ذخیره در ثانیه یونیکس */
+export type ApiSavedProduct = ApiProduct & {
+  saved_at: number;
 };
 
 /** یک تأمین‌کننده؛ GET /api/suppliers و GET /api/suppliers/{id} */
@@ -321,6 +340,8 @@ export type ApiSupplierRegistration = {
   postal_code: string;
   warehouse_lat: number | null;
   warehouse_lng: number | null;
+  /** کد پیگیری که سرور هنگام ارسال می‌سازد؛ روی پیش‌نویس رشته خالی است */
+  tracking_code: string;
   submitted_at: number | null;
   created_at: number;
   updated_at: number;
@@ -562,6 +583,40 @@ export const authUpload = async <T>(path: string, formData: FormData): Promise<T
   }
 
   return readResponse<T>(response);
+};
+
+/**
+ * دانلود فایل محافظت‌شده با هدر Bearer (مثل گزارش CSV فروشنده)؛ پاسخ ناموفق
+ * مثل بقیه درخواست‌ها ApiError می‌سازد و نام فایل از Content-Disposition می‌آید.
+ */
+export const authDownload = async (path: string, fallbackFileName: string): Promise<void> => {
+  const headers: Record<string, string> = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { headers, cache: "no-store" });
+  } catch {
+    throw new ApiError(0, "network request failed");
+  }
+
+  if (!response.ok) {
+    await readResponse<unknown>(response);
+    return;
+  }
+
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const fileName = /filename="?([^";]+)"?/i.exec(disposition)?.[1]?.trim() || fallbackFileName;
+
+  const objectUrl = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(objectUrl);
 };
 
 /** کلید ذخیره موقت ویزارد ثبت‌نام تأمین‌کننده در sessionStorage */

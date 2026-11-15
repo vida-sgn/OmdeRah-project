@@ -54,6 +54,13 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
   delivered: "تحویل‌شده",
 };
 
+/** بازه‌های زمانی سربرگ جدول سفارش‌ها؛ صفر یعنی بدون فیلتر تاریخ */
+const ORDER_RANGES = [
+  { id: "7", days: 7, label: "۷ روز گذشته" },
+  { id: "30", days: 30, label: "۳۰ روز گذشته" },
+  { id: "all", days: 0, label: "همه" },
+];
+
 const isOrderStatus = (value: string | null): value is OrderStatus =>
   value === "producing" || value === "loaded" || value === "transit" || value === "delivered";
 
@@ -73,6 +80,8 @@ export default function BuyerDashboardPage() {
     const fromUrl = new URLSearchParams(window.location.search).get("status");
     return isOrderStatus(fromUrl) ? fromUrl : "";
   });
+  // بازه زمانی جدول سفارش‌ها؛ «همه» بدون from/to درخواست می‌فرستد
+  const [rangeDays, setRangeDays] = useState(0);
 
   const [activeRequestsCount, setActiveRequestsCount] = useState(0);
   const [requestsVersion, setRequestsVersion] = useState(0);
@@ -93,15 +102,25 @@ export default function BuyerDashboardPage() {
   const deliveredCount = orders.filter((order) => order.status === "delivered").length;
   const inProgressCount = orders.length - deliveredCount;
 
-  // سفارش‌های خریدار از API؛ فیلتر وضعیت به ?status= همان مسیر می‌رود
+  // سفارش‌های خریدار از API؛ فیلتر وضعیت و بازه زمانی به همان مسیر می‌روند
   useEffect(() => {
     let cancelled = false;
 
     const loadOrders = async () => {
       setIsLoadingOrders(true);
       try {
-        const query = statusFilter ? `?status=${statusFilter}` : "";
-        const data = await authFetch<ListEnvelope<ApiOrder>>(`/api/buyer/orders${query}`);
+        const params = new URLSearchParams();
+        if (statusFilter) params.set("status", statusFilter);
+        if (rangeDays > 0) {
+          // from/to همان ثانیه یونیکس created_at هستند و هر دو سر بازه شامل می‌شوند
+          const now = Math.floor(Date.now() / 1000);
+          params.set("from", String(now - rangeDays * 86_400));
+          params.set("to", String(now));
+        }
+        const query = params.toString();
+        const data = await authFetch<ListEnvelope<ApiOrder>>(
+          `/api/buyer/orders${query ? `?${query}` : ""}`
+        );
         if (cancelled) return;
         setOrders(data.items);
         setOrdersTotal(data.total);
@@ -121,7 +140,7 @@ export default function BuyerDashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [statusFilter]);
+  }, [statusFilter, rangeDays]);
 
   // تعداد درخواست‌های خرید خود خریدار؛ بعد از هر انتشار دوباره خوانده می‌شود
   useEffect(() => {
@@ -171,7 +190,11 @@ export default function BuyerDashboardPage() {
     };
   }, []);
 
-  const showAllOrders = () => {
+  // «همه» بازه را برمی‌دارد و فیلتر وضعیت آدرس را هم پاک می‌کند
+  const selectRange = (days: number) => {
+    setRangeDays(days);
+    if (days !== 0) return;
+
     setStatusFilter("");
     if (statusFilter) router.replace("/buyer/dashboard");
   };
@@ -417,13 +440,19 @@ export default function BuyerDashboardPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2 self-start sm:self-auto">
-            <Button variant="secondary" size="xs" className="rounded-full">
-              ۳۰ روز گذشته
-            </Button>
-            <Button variant="outline-brand" size="xs" onClick={showAllOrders}>
-              همه سفارش‌ها
-            </Button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            {ORDER_RANGES.map((range) => (
+              <Button
+                key={range.id}
+                variant={rangeDays === range.days ? "secondary" : "outline-brand"}
+                size="xs"
+                onClick={() => selectRange(range.days)}
+                aria-pressed={rangeDays === range.days}
+                className="rounded-full"
+              >
+                {range.label}
+              </Button>
+            ))}
           </div>
         </div>
 

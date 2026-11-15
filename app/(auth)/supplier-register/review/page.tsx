@@ -160,9 +160,6 @@ const NEXT_STEPS = [
   },
 ];
 
-const generateTrackingCode = (): string =>
-  `OMD-1405-${Math.floor(100000 + Math.random() * 900000)}`;
-
 /** بدنه PATCH مرحله ۱ از مقادیر نمایش‌داده‌شده در بازبینی */
 const step1BodyOf = (form: FormState): ApiRegistrationStep1Input => ({
   legal_name: form.legalName.trim(),
@@ -257,7 +254,6 @@ export default function ReviewPage() {
       // خواندن یک‌باره داده ذخیره‌شده در مرورگر بعد از mount؛ در سرور sessionStorage وجود ندارد
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setHasWizardDraft(Boolean(parsed.step1 || parsed.step2 || parsed.step3));
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setForm((previous) => ({ ...previous, ...stored }));
     } catch {
       // داده ذخیره‌شده معتبر نیست؛ مقادیر نمونه نمایش داده می‌شود
@@ -409,13 +405,14 @@ export default function ReviewPage() {
         );
       }
 
-      await authFetch<ApiSupplierRegistration>(
+      // کد پیگیری را سرور هنگام ارسال می‌سازد؛ همان مقدار در پاسخ برمی‌گردد
+      const submittedRegistration = await authFetch<ApiSupplierRegistration>(
         `/api/supplier-registrations/${registrationId}/submit`,
         { method: "POST" }
       );
 
       setShowConfirmModal(false);
-      setTrackingCode(generateTrackingCode());
+      setTrackingCode(submittedRegistration.tracking_code);
       setSubmitted(true);
       try {
         sessionStorage.removeItem(SUPPLIER_REGISTRATION_STORAGE_KEY);
@@ -486,7 +483,7 @@ export default function ReviewPage() {
             <div className="space-y-1 text-right">
               <p className="text-[11px] text-[#687385]">کد پیگیری درخواست</p>
               <p dir="ltr" className="text-[15px] font-bold tracking-wider text-[#1D2433]">
-                {toPersianDigits(trackingCode)}
+                {trackingCode || "—"}
               </p>
             </div>
             <Button

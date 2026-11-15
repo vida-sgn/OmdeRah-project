@@ -10,10 +10,10 @@ export const metadata: Metadata = {
 export default function SearchPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string | string[] }>;
+  searchParams: Promise<{ q?: string | string[]; category?: string | string[] }>;
 }) {
   return (
-    // کوئری جستجو فقط در زمان درخواست معلوم است؛ نتایج داخل Suspense استریم می‌شود
+    // کوئری و دسته در زمان درخواست معلوم می‌شوند؛ نتایج داخل Suspense استریم می‌شود
     <Suspense fallback={null}>
       <SearchResults searchParams={searchParams} />
     </Suspense>

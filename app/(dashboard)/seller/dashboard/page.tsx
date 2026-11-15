@@ -16,6 +16,7 @@ import { faDate, faNumber, faRelativeTime, onlyDigits, toEnglishDigits, toPersia
 import {
   ApiError,
   apiErrorFields,
+  authDownload,
   authFetch,
   sellerErrorMessage,
   type ApiNegotiation,
@@ -140,7 +141,8 @@ export default function SellerDashboardPage() {
   const [chartMode, setChartMode] = useState<"cumulative" | "daily">("cumulative");
   const [hoveredDay, setHoveredDay] = useState(7);
   const [showAddProductModal, setShowAddProductModal] = useState(false);
-  const [reportToast, setReportToast] = useState(false);
+  const [isDownloadingReport, setIsDownloadingReport] = useState(false);
+  const [reportError, setReportError] = useState("");
 
   // آمار داشبورد: چهار شاخص، پنج نقطه نمودار و سه پله قیف از API
   const [dashboard, setDashboard] = useState<ApiSellerDashboard | null>(null);
@@ -316,9 +318,20 @@ export default function SellerDashboardPage() {
   const activePoint: ChartPoint | undefined =
     chartPoints.find((point) => point.dayNumber === hoveredDay) ?? chartPoints[2];
 
-  const handleDownloadReport = () => {
-    setReportToast(true);
-    window.setTimeout(() => setReportToast(false), 2500);
+  // گزارش CSV سفارش‌های همین فروشگاه با توکن همان جدول ساخته و دانلود می‌شود
+  const handleDownloadReport = async () => {
+    if (isDownloadingReport) return;
+
+    setIsDownloadingReport(true);
+    setReportError("");
+
+    try {
+      await authDownload("/api/seller/report?format=csv", "report.csv");
+    } catch (error) {
+      setReportError(sellerErrorMessage(error, "دریافت گزارش ممکن نشد؛ دوباره تلاش کنید."));
+    } finally {
+      setIsDownloadingReport(false);
+    }
   };
 
   const resetProductForm = () => {
@@ -394,7 +407,6 @@ export default function SellerDashboardPage() {
 
   return (
     <div className="space-y-5" dir="rtl">
-      <Toast show={reportToast}>گزارش عملکرد فروش (۱ تا ۱۳ مهر ۱۴۰۵) آماده دانلود شد.</Toast>
       <Toast show={Boolean(productToast)} tone="success">
         {productToast}
       </Toast>
@@ -483,7 +495,13 @@ export default function SellerDashboardPage() {
               <Calendar className="h-3.5 w-3.5 text-[#687385]" />
               <span>۱ تا ۱۳ مهر ۱۴۰۵</span>
             </span>
-            <Button variant="secondary" size="xs" onClick={handleDownloadReport}>
+            <Button
+              variant="secondary"
+              size="xs"
+              onClick={() => void handleDownloadReport()}
+              isLoading={isDownloadingReport}
+              loadingText="در حال دریافت..."
+            >
               دریافت گزارش
             </Button>
           </div>
@@ -493,6 +511,12 @@ export default function SellerDashboardPage() {
       {dashboardError && (
         <p className="rounded-[8px] border border-[#F5D0D6] bg-[#FFF5F6] px-3 py-2 text-right text-[11px] font-medium text-[#D92D43]">
           {dashboardError}
+        </p>
+      )}
+
+      {reportError && (
+        <p className="rounded-[8px] border border-[#F5D0D6] bg-[#FFF5F6] px-3 py-2 text-right text-[11px] font-medium text-[#D92D43]">
+          {reportError}
         </p>
       )}
 

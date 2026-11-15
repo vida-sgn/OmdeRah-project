@@ -165,7 +165,6 @@ const HERO_STATS = [
 
 export default function HomePage() {
   const router = useRouter();
-  const [activeCategoryIdx, setActiveCategoryIdx] = useState(0);
   const [activeTag, setActiveTag] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [savedProductIds, setSavedProductIds] = useState<Array<string | number>>([]);
@@ -299,6 +298,11 @@ export default function HomePage() {
     router.push(trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : "/search");
   };
 
+  // کارت دسته مستقیم به همان دسته در نتایج می‌رود؛ بک‌اند category را دقیق تطبیق می‌دهد
+  const openCategory = (title: string) => {
+    router.push(`/search?category=${encodeURIComponent(title)}`);
+  };
+
   return (
     <div className="min-h-screen w-full bg-[#F7F8FA]">
       <main className="w-full">
@@ -400,9 +404,8 @@ export default function HomePage() {
               </p>
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
-                {categories.map((category, index) => {
+                {categories.map((category) => {
                   const Icon = category.icon;
-                  const isActive = activeCategoryIdx === index;
 
                   return (
                     <Card
@@ -412,26 +415,17 @@ export default function HomePage() {
                       interactive
                       role="button"
                       tabIndex={0}
-                      aria-pressed={isActive}
-                      onClick={() => setActiveCategoryIdx(index)}
+                      onClick={() => openCategory(category.title)}
                       onKeyDown={(event: React.KeyboardEvent) => {
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
-                          setActiveCategoryIdx(index);
+                          openCategory(category.title);
                         }
                       }}
-                      className={`flex cursor-pointer flex-col items-center justify-center gap-2 text-center ${
-                        isActive ? "border-[#D92D43] bg-[#FFF5F6] shadow-2xs" : ""
-                      }`}
+                      className="flex cursor-pointer flex-col items-center justify-center gap-2 text-center"
                     >
-                      <span
-                        className={`flex h-9 w-9 items-center justify-center rounded-[8px] transition-colors ${
-                          isActive ? "bg-[#FFE4E8]" : "bg-[#F7F8FA]"
-                        }`}
-                      >
-                        <Icon
-                          className={`h-5 w-5 ${isActive ? "text-[#D92D43]" : "text-[#687385]"}`}
-                        />
+                      <span className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[#F7F8FA]">
+                        <Icon className="h-5 w-5 text-[#687385]" />
                       </span>
                       <span className="mt-1 text-[12px] font-bold text-[#1D2433]">
                         {category.title}

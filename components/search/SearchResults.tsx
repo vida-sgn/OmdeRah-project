@@ -16,18 +16,12 @@ import {
   apiErrorMessage,
   badgeVariantOf,
   getJSON,
+  type ApiCategory,
   type ApiProduct,
+  type ApiProductFacets,
   type ListEnvelope,
 } from "@/lib/api";
 import { faNumber, toEnglishDigits, toPersianDigits } from "@/lib/format";
-
-const PROVINCES = [
-  { name: "مازندران", count: "۲۲" },
-  { name: "گیلان", count: "۱۶" },
-  { name: "تهران", count: "۱۰" },
-  { name: "گلستان", count: "۵" },
-  { name: "فارس", count: "۳" },
-];
 
 const MIN_ORDER_OPTIONS = [
   { id: "100", label: "۱۰۰ کیلوگرم" },
@@ -68,12 +62,15 @@ const toProductCard = (product: ApiProduct): ProductCardData => ({
 export default function SearchResults({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string | string[] }>;
+  searchParams: Promise<{ q?: string | string[]; category?: string | string[] }>;
 }) {
-  const { q } = use(searchParams);
+  const { q, category } = use(searchParams);
   // کوئری ممکن است از هدر یا صفحه اصلی بیاید؛ «q» و «query» هر دو پذیرفته می‌شوند
   const rawQuery = (Array.isArray(q) ? q[0] : q) ?? "";
   const query = rawQuery.trim();
+  // دسته از کارت‌های صفحه اصلی می‌آید و همان عنوان جدول دسته‌ها است
+  const rawCategory = (Array.isArray(category) ? category[0] : category) ?? "";
+  const activeCategory = rawCategory.trim();
 
   const router = useRouter();
 
@@ -100,7 +97,13 @@ export default function SearchResults({
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
 
+  // دسته‌های کاتالوگ و شمارش زنده فیلترها یک‌بار از API خوانده می‌شوند
+  const [categories, setCategories] = useState<ApiCategory[]>([]);
+  const [facets, setFacets] = useState<ApiProductFacets | null>(null);
+  const [facetsError, setFacetsError] = useState("");
+
   const [openSections, setOpenSections] = useState({
+    category: true,
     price: true,
     minOrder: true,
     province: true,
@@ -108,6 +111,23 @@ export default function SearchResults({
 
   const toggleSection = (section: keyof typeof openSections) => {
     setOpenSections((previous) => ({ ...previous, [section]: !previous[section] }));
+  };
+
+  // دسته و کوئری بخشی از آدرس‌اند تا لینک نتایج قابل اشتراک بماند
+  const writeUrlFilters = (next: { query?: string; category?: string }) => {
+    const nextQuery = next.query ?? query;
+    const nextCategory = next.category ?? activeCategory;
+    const params = new URLSearchParams();
+    if (nextQuery) params.set("q", nextQuery);
+    if (nextCategory) params.set("category", nextCategory);
+
+    setCurrentPage(1);
+    const search = params.toString();
+    router.replace(search ? `/search?${search}` : "/search");
+  };
+
+  const toggleCategory = (title: string) => {
+    writeUrlFilters({ category: activeCategory === title ? "" : title });
   };
 
   const toggleBookmark = (id: string | number) => {
@@ -148,10 +168,7 @@ export default function SearchResults({
     setOnlyReadyToShip(false);
   };
 
-  const clearQuery = () => {
-    setCurrentPage(1);
-    router.replace("/search");
-  };
+  const clearQuery = () => writeUrlFilters({ query: "" });
 
   // فیلترها همان پارامترهای GET /api/products هستند؛ هر تغییر فیلتر یک درخواست تازه می‌فرستد
   useEffect(() => {
@@ -159,6 +176,8 @@ export default function SearchResults({
 
     const params = new URLSearchParams();
     if (query) params.set("q", query);
+    // دسته دقیق تطبیق می‌شود؛ مقدار ناشناخته فهرست خالی برمی‌گرداند
+    if (activeCategory) params.set("category", activeCategory);
     // بک‌اند یک استان را دقیق می‌پذیرد؛ بقیه انتخاب‌ها هم فرستاده می‌شوند و اولی اعمال می‌شود
     selectedProvinces.forEach((province) => params.append("province", province));
     if (appliedPrice?.min) params.set("min_price", String(appliedPrice.min));
@@ -194,13 +213,55 @@ export default function SearchResults({
     return () => {
       cancelled = true;
     };
-  }, [query, appliedPrice, selectedMinOrder, selectedProvinces, onlyReadyToShip, sortBy, currentPage]);
+  }, [
+    query,
+    activeCategory,
+    appliedPrice,
+    selectedMinOrder,
+    selectedProvinces,
+    onlyReadyToShip,
+    sortBy,
+    currentPage,
+  ]);
+
+  // دسته‌ها از GET /api/categories و شمارش فیلترها از GET /api/products/facets می‌آیند
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadFilterData = async () => {
+      try {
+        const [categoryRows, facetData] = await Promise.all([
+          getJSON<ApiCategory[]>("/api/categories"),
+          getJSON<ApiProductFacets>("/api/products/facets"),
+        ]);
+        if (cancelled) return;
+        setCategories(categoryRows);
+        setFacets(facetData);
+        setFacetsError("");
+      } catch (error) {
+        if (!cancelled) {
+          setFacetsError(apiErrorMessage(error, "دریافت شمارش فیلترها ممکن نشد."));
+        }
+      }
+    };
+
+    void loadFilterData();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const suppliersCount = new Set(items.map((product) => product.supplier)).size;
 
-  const visibleProvinces = PROVINCES.filter((province) =>
-    province.name.includes(provinceSearch)
-  ).slice(0, showAllProvinces ? PROVINCES.length : 3);
+  const provinceFacets = facets?.provinces ?? [];
+  const visibleProvinces = provinceFacets
+    .filter((province) => province.name.includes(provinceSearch))
+    .slice(0, showAllProvinces ? provinceFacets.length : 3);
+
+  // شمارش هر دسته از facets می‌آید؛ دسته بدون کالا صفر نشان می‌دهد
+  const categoryCount = (title: string) =>
+    facets?.categories.find((row) => row.name === title)?.count ?? 0;
 
   // شماره صفحه‌های قابل نمایش در نوار پایین نتایج
   const pageNumbers = Array.from({ length: Math.min(totalPages, 3) }, (_, index) => index + 1);
@@ -208,6 +269,14 @@ export default function SearchResults({
   const lastShownItem = (currentPage - 1) * PER_PAGE + items.length;
 
   const activeFilters: { key: string; label: string; onRemove: () => void }[] = [];
+
+  if (activeCategory) {
+    activeFilters.push({
+      key: "category",
+      label: `دسته: ${activeCategory}`,
+      onRemove: () => writeUrlFilters({ category: "" }),
+    });
+  }
 
   if (query) {
     activeFilters.push({
@@ -272,8 +341,9 @@ export default function SearchResults({
             <Breadcrumbs
               items={[
                 { label: "عمده‌راه", href: "/" },
-                { label: "کشاورزی و غذایی", href: "/search" },
-                { label: query || "برنج" },
+                { label: "کالاهای عمده", href: "/search" },
+                ...(activeCategory ? [{ label: activeCategory }] : []),
+                ...(query ? [{ label: query }] : []),
               ]}
             />
             <h1 className="text-[24px] font-bold text-[#1D2433]">
@@ -281,8 +351,12 @@ export default function SearchResults({
                 <>
                   نتایج جستجو برای «<span className="text-[#D92D43]">{query}</span>»
                 </>
+              ) : activeCategory ? (
+                <>
+                  کالاهای «<span className="text-[#D92D43]">{activeCategory}</span>»
+                </>
               ) : (
-                "نتایج جستجو برای «برنج»"
+                "همه کالاهای عمده"
               )}
             </h1>
           </div>
@@ -325,7 +399,7 @@ export default function SearchResults({
                     type="button"
                     onClick={() => {
                       clearAllFilters();
-                      if (query) clearQuery();
+                      if (query || activeCategory) writeUrlFilters({ query: "", category: "" });
                     }}
                     className="cursor-pointer rounded-full border border-[#DFE3EB] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#687385] transition-colors hover:border-[#D92D43] hover:text-[#D92D43]"
                   >
@@ -361,13 +435,23 @@ export default function SearchResults({
               </p>
             ) : hasNoResult ? (
               <EmptyState
-                title={query ? `نتیجه‌ای برای «${query}» پیدا نشد!` : "کالایی با این مشخصات پیدا نشد!"}
+                title={
+                  query
+                    ? `نتیجه‌ای برای «${query}» پیدا نشد!`
+                    : activeCategory
+                      ? `کالایی در «${activeCategory}» پیدا نشد!`
+                      : "کالایی با این مشخصات پیدا نشد!"
+                }
                 description="عبارت دیگری را جستجو کنید یا فیلترها را بردارید."
                 icon={<Search className="h-5 w-5" />}
                 action={
                   <div className="mt-1 flex items-center gap-2">
-                    {query && (
-                      <Button variant="outline-brand" size="sm" onClick={clearQuery}>
+                    {(query || activeCategory) && (
+                      <Button
+                        variant="outline-brand"
+                        size="sm"
+                        onClick={() => writeUrlFilters({ query: "", category: "" })}
+                      >
                         مشاهده همه کالاها
                       </Button>
                     )}
@@ -468,6 +552,37 @@ export default function SearchResults({
                 پاک کردن
               </button>
             </div>
+
+            <FilterSection
+              title="دسته‌بندی کالا"
+              open={openSections.category}
+              onToggle={() => toggleSection("category")}
+            >
+              <p className="text-[11px] text-[#98A2B3]">دسته‌های فهرست کاتالوگ · شمارش زنده</p>
+
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Chip
+                  size="xs"
+                  active={!activeCategory}
+                  onClick={() => writeUrlFilters({ category: "" })}
+                >
+                  همه
+                </Chip>
+                {categories.map((row) => (
+                  <Chip
+                    key={row.id}
+                    size="xs"
+                    active={activeCategory === row.title}
+                    removable={activeCategory === row.title}
+                    onClick={() => toggleCategory(row.title)}
+                  >
+                    {row.title} ({toPersianDigits(categoryCount(row.title))})
+                  </Chip>
+                ))}
+              </div>
+
+              {facetsError && <p className="text-[11px] text-[#D92D43]">{facetsError}</p>}
+            </FilterSection>
 
             <FilterSection
               title="قیمت هر کیلوگرم"
@@ -600,19 +715,27 @@ export default function SearchResults({
                           {province.name}
                         </span>
                       </span>
-                      <span className="text-[11px] text-[#98A2B3]">{province.count}</span>
+                      <span className="text-[11px] text-[#98A2B3]">
+                        {toPersianDigits(province.count)}
+                      </span>
                     </label>
                   );
                 })}
               </div>
 
-              <button
-                type="button"
-                onClick={() => setShowAllProvinces((value) => !value)}
-                className="block cursor-pointer pt-1 text-[11px] font-bold text-[#D92D43] hover:underline"
-              >
-                {showAllProvinces ? "مشاهده کمتر" : "مشاهده همه استان‌ها"}
-              </button>
+              {provinceFacets.length === 0 ? (
+                <p className="text-[11px] text-[#98A2B3]">
+                  {facetsError ? facetsError : "در حال دریافت استان‌ها..."}
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowAllProvinces((value) => !value)}
+                  className="block cursor-pointer pt-1 text-[11px] font-bold text-[#D92D43] hover:underline"
+                >
+                  {showAllProvinces ? "مشاهده کمتر" : "مشاهده همه استان‌ها"}
+                </button>
+              )}
             </FilterSection>
 
             <Toggle

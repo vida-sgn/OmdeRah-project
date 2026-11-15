@@ -26,13 +26,17 @@ import Toast from "@/components/ui/Toast";
 import {
   ApiError,
   apiErrorMessage,
+  authFetch,
   badgeVariantOf,
   buyerErrorMessage,
   getJSON,
+  getToken,
   postJSON,
   type ApiBuyerNegotiationInput,
   type ApiNegotiation,
   type ApiProduct,
+  type ApiSavedProduct,
+  type ListEnvelope,
 } from "@/lib/api";
 import { faNumber, toEnglishDigits, toPersianDigits } from "@/lib/format";
 import { site } from "@/lib/site";
@@ -193,6 +197,8 @@ function ProductDetail() {
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "missing" | "error">(
     "loading"
   );
+  // شناسه‌ای که وضعیت بالا به آن تعلق دارد؛ با تغییر آدرس، وضعیت کهنه نادیده گرفته می‌شود
+  const [loadStatusId, setLoadStatusId] = useState<number | null>(null);
   const [loadError, setLoadError] = useState("");
 
   const [selectedSupplierId, setSelectedSupplierId] = useState(1);
@@ -203,41 +209,64 @@ function ProductDetail() {
   const [activeImage, setActiveImage] = useState(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+  const [isTogglingSaved, setIsTogglingSaved] = useState(false);
+  const [savedError, setSavedError] = useState("");
   const [copiedToast, setCopiedToast] = useState(false);
   const [isStartingChat, setIsStartingChat] = useState(false);
   const [chatError, setChatError] = useState("");
 
+  // شناسه کالا از آدرس خوانده می‌شود؛ شناسه نامعتبر مستقیم به EmptyState می‌رسد
+  const numericProductId = Number(toEnglishDigits(productId ?? ""));
+  const hasValidProductId = Number.isInteger(numericProductId) && numericProductId > 0;
+
   // کالا از GET /api/products/{id} خوانده می‌شود؛ ۴۰۴ به EmptyState می‌رسد
   useEffect(() => {
-    const id = Number(toEnglishDigits(productId ?? ""));
-    if (!Number.isInteger(id) || id <= 0) {
-      setLoadStatus("missing");
-      return;
-    }
+    if (!hasValidProductId) return;
 
     let cancelled = false;
-    setLoadStatus("loading");
 
-    getJSON<ApiProduct>(`/api/products/${id}`)
+    getJSON<ApiProduct>(`/api/products/${numericProductId}`)
       .then((data) => {
         if (cancelled) return;
         setProduct(data);
         setLoadStatus("ready");
+        setLoadStatusId(numericProductId);
       })
       .catch((error: unknown) => {
         if (cancelled) return;
         if (error instanceof ApiError && error.status === 404) {
           setLoadStatus("missing");
-          return;
+        } else {
+          setLoadError(apiErrorMessage(error));
+          setLoadStatus("error");
         }
-        setLoadError(apiErrorMessage(error));
-        setLoadStatus("error");
+        setLoadStatusId(numericProductId);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [productId]);
+  }, [hasValidProductId, numericProductId]);
+
+  // وضعیت «ذخیره» از فهرست ذخیره‌های همین خریدار خوانده می‌شود؛ بدون توکن پرسشی نمی‌رود
+  useEffect(() => {
+    if (!hasValidProductId || !getToken()) return;
+
+    let cancelled = false;
+
+    authFetch<ListEnvelope<ApiSavedProduct>>("/api/buyer/saved-products?per_page=100")
+      .then((data) => {
+        if (cancelled) return;
+        setIsSaved(data.items.some((item) => item.id === numericProductId));
+      })
+      .catch(() => {
+        // خطای این پرسش نشان دکمه را نمی‌شکند؛ کالا ذخیره‌نشده فرض می‌شود
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hasValidProductId, numericProductId]);
 
   const filteredSuppliers = SUPPLIERS.filter((supplier) => {
     if (onlyVerified && !supplier.verified) return false;
@@ -277,6 +306,41 @@ function ProductDetail() {
     }
   };
 
+  // ذخیره یا حذف کالا از فهرست خریدار؛ بدون ورود، کاربر به صفحه ورود می‌رود
+  const toggleSaved = async () => {
+    if (!product || isTogglingSaved) return;
+
+    if (!getToken()) {
+      router.push("/login");
+      return;
+    }
+
+    setIsTogglingSaved(true);
+    setSavedError("");
+
+    try {
+      if (isSaved) {
+        await authFetch<null>(`/api/buyer/saved-products/${product.id}`, { method: "DELETE" });
+        setIsSaved(false);
+      } else {
+        await postJSON<ApiSavedProduct>(
+          "/api/buyer/saved-products",
+          { product_id: product.id },
+          { withToken: true }
+        );
+        setIsSaved(true);
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        router.push("/login");
+        return;
+      }
+      setSavedError(buyerErrorMessage(error, "ذخیره کالا ممکن نشد؛ دوباره تلاش کنید."));
+    } finally {
+      setIsTogglingSaved(false);
+    }
+  };
+
   const handleShare = async () => {
     if (typeof window === "undefined") return;
     try {
@@ -294,14 +358,20 @@ function ProductDetail() {
   };
 
   // حالت‌های بارگذاری، خطا و ۴۰۴ پیش از رندر جزییات کالا
-  if (loadStatus !== "ready" || !product) {
+  const pageStatus: "loading" | "ready" | "missing" | "error" = !hasValidProductId
+    ? "missing"
+    : loadStatusId === numericProductId
+      ? loadStatus
+      : "loading";
+
+  if (pageStatus !== "ready" || !product) {
     return (
       <ProductPageFrame>
-        {loadStatus === "error" ? (
+        {pageStatus === "error" ? (
           <p className="rounded-[12px] border border-[#F5D0D6] bg-[#FFF5F6] px-6 py-10 text-center text-[12px] font-medium text-[#D92D43]">
             {loadError}
           </p>
-        ) : loadStatus === "missing" ? (
+        ) : pageStatus === "missing" ? (
           <EmptyState
             title="کالای مورد نظر پیدا نشد!"
             description="ممکن است این کالا حذف شده باشد یا نشانی صفحه نادرست باشد."
@@ -400,7 +470,9 @@ function ProductDetail() {
             <Button
               variant="outline-brand"
               size="sm"
-              onClick={() => setIsSaved((value) => !value)}
+              onClick={() => void toggleSaved()}
+              isLoading={isTogglingSaved}
+              loadingText="در حال ذخیره..."
               aria-pressed={isSaved}
               rightIcon={
                 <Bookmark className={`h-3.5 w-3.5 ${isSaved ? "fill-[#D92D43]" : ""}`} />
@@ -420,6 +492,12 @@ function ProductDetail() {
             </Button>
           </div>
         </div>
+
+        {savedError && (
+          <p className="mb-4 rounded-[8px] border border-[#F5D0D6] bg-[#FFF5F6] px-3 py-2 text-right text-[11px] font-medium text-[#D92D43]">
+            {savedError}
+          </p>
+        )}
 
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
           <Card padding="lg" className="lg:col-span-8">
