@@ -51,6 +51,35 @@ export const formatFileSize = (bytes: number): string => {
   return `${toPersianDigits((bytes / (1024 * 1024)).toFixed(1)).replace(".", "٫")} مگابایت`;
 };
 
+/** تاریخ شمسی از ثانیه‌های یونیکس؛ مثل «۱۲ مهر ۱۴۰۵» */
+export const faDate = (unixSeconds: number): string =>
+  new Intl.DateTimeFormat("fa-IR", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(unixSeconds * 1000));
+
+/** ساعت از ثانیه‌های یونیکس؛ مثل «۱۰:۳۲» (زمان پیام‌ها) */
+export const faClock = (unixSeconds: number): string =>
+  new Intl.DateTimeFormat("fa-IR", { hour: "2-digit", minute: "2-digit" }).format(
+    new Date(unixSeconds * 1000)
+  );
+
+/** برچسب زمانی نسبی از ثانیه‌های یونیکس؛ مثل «۳۰ دقیقه پیش» و «دیروز» */
+export const faRelativeTime = (unixSeconds: number): string => {
+  const diffSeconds = Math.max(0, Math.floor(Date.now() / 1000) - unixSeconds);
+  if (diffSeconds < 60) return "همین حالا";
+
+  const minutes = Math.floor(diffSeconds / 60);
+  if (minutes < 60) return `${toPersianDigits(minutes)} دقیقه پیش`;
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${toPersianDigits(hours)} ساعت پیش`;
+
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "دیروز" : `${toPersianDigits(days)} روز پیش`;
+};
+
 /** نمایش مختصات جغرافیایی با چهار رقم اعشار فارسی */
 export const formatCoordinate = (value: number): string =>
   toPersianDigits(value.toFixed(4).replace(".", "٫"));

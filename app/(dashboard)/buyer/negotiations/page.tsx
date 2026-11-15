@@ -1,7 +1,7 @@
 // app/(dashboard)/buyer/negotiations/page.tsx
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import DashboardPageHeader from "@/components/dashboard/PageHeader";
 import InvoicePreviewModal, { type NegotiationItem } from "@/components/InvoicePreviewModal";
@@ -10,6 +10,13 @@ import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
 import Tabs from "@/components/ui/Tabs";
+import {
+  authFetch,
+  buyerErrorMessage,
+  type ApiNegotiation,
+  type ListEnvelope,
+} from "@/lib/api";
+import { faNumber, faRelativeTime } from "@/lib/format";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -22,96 +29,70 @@ import {
 
 type NegotiationTab = "active" | "archived";
 
-const NEGOTIATIONS: NegotiationItem[] = [
-  {
-    id: 1,
-    code: "NEGO-1405-01",
-    invoiceCode: "INV-1405-8821",
-    categoryGroup: "active",
-    title: "برنج طارم هاشمی درجه یک",
-    supplier: "شالیکوبی خوشه طلایی",
-    repName: "حسین رضایی",
-    location: "مازندران · بابل",
-    lastOffer: "۱۲۶,۰۰۰",
-    basePrice: "۱۳۰,۰۰۰",
-    unitWeight: "۵,۰۰۰ کیلوگرم",
-    bagsText: "۵۰۰ کیسه ۱۰ کیلوگرمی",
-    statusType: "negotiating",
-    statusLabel: "در حال مذاکره",
-    timeText: "۱۰ دقیقه پیش",
-    discountPercent: "۳٪",
-    savingsAmount: "۲۰,۰۰۰,۰۰۰",
-    goodsTotal: "۶۳۰,۰۰۰,۰۰۰",
-    shippingCost: "۳,۰۰۰,۰۰۰",
-    finalAmount: "۶۳۳,۰۰۰,۰۰۰",
-    image: "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=300&q=80",
-  },
-  {
-    id: 2,
-    code: "NEGO-1405-02",
-    invoiceCode: "INV-1405-8815",
-    categoryGroup: "active",
-    title: "پسته اکبری صادراتی",
-    supplier: "خشکبار سبز کرمان",
-    repName: "رضا کریمی",
-    location: "کرمان",
-    lastOffer: "۸۲۰,۰۰۰",
-    basePrice: "۸۴۰,۰۰۰",
-    unitWeight: "۱۰۰ کیلوگرم",
-    bagsText: "۱۰ کیسه ۱۰ کیلوگرمی",
-    statusType: "agreed",
-    statusLabel: "توافق‌شده · آماده پیش‌فاکتور",
-    timeText: "۲ ساعت پیش",
-    discountPercent: "۲.۳٪",
-    savingsAmount: "۲,۰۰۰,۰۰۰",
-    goodsTotal: "۸۲,۰۰۰,۰۰۰",
-    shippingCost: "۲,۰۰۰,۰۰۰",
-    finalAmount: "۸۴,۰۰۰,۰۰۰",
-    image: "https://images.unsplash.com/photo-1615485290382-441e4d049cb5?auto=format&fit=crop&w=300&q=80",
-  },
-  {
-    id: 3,
-    code: "NEGO-1405-03",
-    invoiceCode: "INV-1405-8790",
-    categoryGroup: "active",
-    title: "برنج فجر سورت‌شده",
-    supplier: "تعاونی شالیکاران خزر",
-    repName: "محسن صادقی",
-    location: "مازندران · آمل",
-    lastOffer: "۹۵,۰۰۰",
-    basePrice: "۹۸,۰۰۰",
-    unitWeight: "۵۰۰ کیلوگرم",
-    bagsText: "۵۰ کیسه ۱۰ کیلوگرمی",
-    statusType: "negotiating",
-    statusLabel: "در انتظار پاسخ فروشنده",
-    timeText: "دیروز",
-    discountPercent: "۳٪",
-    savingsAmount: "۱,۵۰۰,۰۰۰",
-    goodsTotal: "۴۷,۵۰۰,۰۰۰",
-    shippingCost: "۱,۵۰۰,۰۰۰",
-    finalAmount: "۴۹,۰۰۰,۰۰۰",
-    image: "https://images.unsplash.com/photo-1516684732162-798a0062be99?auto=format&fit=crop&w=300&q=80",
-  },
-];
+/** مذاکره API → قالب NegotiationItem که کارت‌ها و مودال پیش‌فاکتور می‌خوانند */
+const toNegotiationItem = (negotiation: ApiNegotiation): NegotiationItem => ({
+  id: negotiation.id,
+  code: negotiation.code,
+  invoiceCode: negotiation.invoice_code,
+  categoryGroup: negotiation.category_group,
+  title: negotiation.product_title,
+  supplier: negotiation.supplier_name,
+  repName: negotiation.rep_name,
+  location: negotiation.location,
+  lastOffer: faNumber(negotiation.last_offer_price),
+  basePrice: faNumber(negotiation.base_price),
+  unitWeight: negotiation.unit_weight_label,
+  bagsText: negotiation.bags_text,
+  statusType: negotiation.status,
+  statusLabel: negotiation.status_label,
+  timeText: faRelativeTime(negotiation.updated_at || negotiation.created_at),
+  discountPercent: negotiation.discount_percent,
+  savingsAmount: faNumber(negotiation.savings_amount),
+  goodsTotal: faNumber(negotiation.goods_total),
+  shippingCost: faNumber(negotiation.shipping_cost),
+  finalAmount: faNumber(negotiation.final_amount),
+  image: negotiation.image_url,
+});
 
 export default function BuyerNegotiationsPage() {
   const [activeTab, setActiveTab] = useState<NegotiationTab>("active");
   const [searchQuery, setSearchQuery] = useState("");
+  const [items, setItems] = useState<NegotiationItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [selectedInvoiceItem, setSelectedInvoiceItem] = useState<NegotiationItem | null>(null);
 
-  const filteredItems = NEGOTIATIONS.filter((item) => {
-    if (activeTab === "active" && item.categoryGroup !== "active") return false;
-    if (activeTab === "archived" && item.categoryGroup !== "archived") return false;
-    if (
-      searchQuery &&
-      !item.title.includes(searchQuery) &&
-      !item.supplier.includes(searchQuery) &&
-      !item.code.includes(searchQuery)
-    ) {
-      return false;
-    }
-    return true;
-  });
+  // تب و جستجو مستقیم به ?tab= و ?q= همان مسیر می‌روند؛ تایپ با یک تأخیر کوتاه جستجو می‌شود
+  useEffect(() => {
+    let cancelled = false;
+
+    const timer = window.setTimeout(async () => {
+      setIsLoading(true);
+      try {
+        const params = new URLSearchParams({ tab: activeTab, per_page: "100" });
+        const query = searchQuery.trim();
+        if (query) params.set("q", query);
+
+        const data = await authFetch<ListEnvelope<ApiNegotiation>>(
+          `/api/buyer/negotiations?${params.toString()}`
+        );
+        if (cancelled) return;
+        setItems(data.items.map(toNegotiationItem));
+        setLoadError("");
+      } catch (error) {
+        if (cancelled) return;
+        setItems([]);
+        setLoadError(buyerErrorMessage(error, "دریافت مذاکرات ممکن نشد."));
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [activeTab, searchQuery]);
 
   return (
     <div className="space-y-6" dir="rtl">
@@ -156,7 +137,15 @@ export default function BuyerNegotiationsPage() {
       </Card>
 
       <div className="space-y-4">
-        {filteredItems.length === 0 ? (
+        {isLoading ? (
+          <p className="rounded-[12px] border border-[#DFE3EB] bg-white px-6 py-8 text-center text-[12px] text-[#687385]">
+            در حال دریافت مذاکرات...
+          </p>
+        ) : loadError ? (
+          <p className="rounded-[12px] border border-[#F5D0D6] bg-[#FFF5F6] px-6 py-8 text-center text-[12px] font-medium text-[#D92D43]">
+            {loadError}
+          </p>
+        ) : items.length === 0 ? (
           <EmptyState
             title="موردی یافت نشد!"
             description="هیچ مذاکره‌ای با این مشخصات در این بخش وجود ندارد."
@@ -168,7 +157,7 @@ export default function BuyerNegotiationsPage() {
             }
           />
         ) : (
-          filteredItems.map((item) => (
+          items.map((item) => (
             <Card key={item.id} interactive className="hover:border-[#D92D43]">
               <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
                 <div className="flex items-start gap-4">
@@ -238,7 +227,7 @@ export default function BuyerNegotiationsPage() {
                     <Button
                       variant="primary"
                       size="sm"
-                      href="/chat"
+                      href={`/chat?id=${item.id}`}
                       leftIcon={<ArrowLeft className="h-4 w-4" />}
                     >
                       ادامه گفتگو

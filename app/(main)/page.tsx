@@ -38,11 +38,12 @@ import {
   apiErrorMessage,
   badgeVariantOf,
   getJSON,
+  type ApiBuyRequest,
   type ApiCategory,
   type ApiProduct,
   type ListEnvelope,
 } from "@/lib/api";
-import { faNumber } from "@/lib/format";
+import { faNumber, faRelativeTime, toPersianDigits } from "@/lib/format";
 
 type Category = {
   title: string;
@@ -62,6 +63,8 @@ type Supplier = {
   categoryIcon: React.ComponentType<{ className?: string }>;
 };
 
+type BuyRequestIcon = React.ComponentType<{ className?: string }>;
+
 type BuyRequest = {
   id: number;
   title: string;
@@ -72,7 +75,7 @@ type BuyRequest = {
   offers: string;
   status: string;
   isUrgent: boolean;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: BuyRequestIcon;
 };
 
 /** آیکون هر دسته بر اساس slug بک‌اند؛ دسته ناشناخته آیکون شبکه می‌گیرد */
@@ -154,44 +157,33 @@ const SUPPLIERS: Supplier[] = [
   },
 ];
 
-const BUY_REQUESTS: BuyRequest[] = [
-  {
-    id: 1,
-    title: "خرید عمده برنج طارم ایرانی",
-    category: "کشاورزی و غذایی · خریدار تأییدشده",
-    amount: "۵ تن",
-    city: "مشهد",
-    time: "۳۰ دقیقه پیش",
-    offers: "۱۲ پیشنهاد",
-    status: "خرید فوری",
-    isUrgent: true,
-    icon: Wheat,
-  },
-  {
-    id: 2,
-    title: "خرید ورق فولادی گالوانیزه",
-    category: "مواد اولیه · خریدار تأییدشده",
-    amount: "۲۰ تن",
-    city: "تهران",
-    time: "۱ ساعت پیش",
-    offers: "۸ پیشنهاد",
-    status: "در حال دریافت پیشنهاد",
-    isUrgent: false,
-    icon: Layers,
-  },
-  {
-    id: 3,
-    title: "خرید کارتن پنج‌لایه صادراتی",
-    category: "بسته‌بندی · خریدار تأییدشده",
-    amount: "۱۰,۰۰۰ عدد",
-    city: "اصفهان",
-    time: "۳ ساعت پیش",
-    offers: "۶ پیشنهاد",
-    status: "در حال دریافت پیشنهاد",
-    isUrgent: false,
-    icon: PackageOpen,
-  },
+/** آیکون کارت درخواست خرید؛ دسته رکوردهای API برچسب فارسی است، پس با کلمه کلیدی تطبیق می‌شود */
+const BUY_REQUEST_ICONS: { keyword: string; icon: BuyRequestIcon }[] = [
+  { keyword: "کشاورزی", icon: Wheat },
+  { keyword: "مواد اولیه", icon: Layers },
+  { keyword: "بسته‌بندی", icon: PackageOpen },
+  { keyword: "الکترونیک", icon: Laptop },
+  { keyword: "صنعتی", icon: Factory },
+  { keyword: "ساختمان", icon: Building2 },
+  { keyword: "پوشاک", icon: Shirt },
 ];
+
+const buyRequestIcon = (category: string): BuyRequestIcon =>
+  BUY_REQUEST_ICONS.find((entry) => category.includes(entry.keyword))?.icon ?? Box;
+
+/** درخواست خرید API → کارت صفحه اصلی؛ متن‌های فارسی از خود رکورد می‌آیند */
+const toBuyRequestCard = (request: ApiBuyRequest): BuyRequest => ({
+  id: request.id,
+  title: request.title,
+  category: request.category,
+  amount: request.amount_label,
+  city: request.city,
+  time: faRelativeTime(request.created_at),
+  offers: `${toPersianDigits(request.offers_count)} پیشنهاد`,
+  status: request.status,
+  isUrgent: request.is_urgent,
+  icon: buyRequestIcon(request.category),
+});
 
 const VALUE_PROPS = [
   {
@@ -234,6 +226,9 @@ export default function HomePage() {
   const [products, setProducts] = useState<ProductCardData[]>([]);
   const [isLoadingProducts, setIsLoadingProducts] = useState(true);
   const [productsError, setProductsError] = useState("");
+  const [buyRequests, setBuyRequests] = useState<BuyRequest[]>([]);
+  const [isLoadingBuyRequests, setIsLoadingBuyRequests] = useState(true);
+  const [buyRequestsError, setBuyRequestsError] = useState("");
 
   // دسته‌بندی‌ها از API خوانده می‌شوند؛ خطا فقط پیام نشان می‌دهد و صفحه نمی‌شکند
   useEffect(() => {
@@ -277,6 +272,30 @@ export default function HomePage() {
     };
 
     void loadProducts();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // درخواست‌های خرید عمومی؛ تازه‌ترین سه رکورد، مثل چیدمان قبلی کارت‌ها
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadBuyRequests = async () => {
+      try {
+        const data = await getJSON<ListEnvelope<ApiBuyRequest>>("/api/buy-requests?per_page=3");
+        if (cancelled) return;
+        setBuyRequests(data.items.map(toBuyRequestCard));
+        setBuyRequestsError("");
+      } catch (error) {
+        if (!cancelled) setBuyRequestsError(apiErrorMessage(error));
+      } finally {
+        if (!cancelled) setIsLoadingBuyRequests(false);
+      }
+    };
+
+    void loadBuyRequests();
 
     return () => {
       cancelled = true;
@@ -573,70 +592,84 @@ export default function HomePage() {
             />
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-              {BUY_REQUESTS.map((request) => {
-                const RequestIcon = request.icon;
+              {isLoadingBuyRequests ? (
+                <p className="rounded-[12px] border border-[#DFE3EB] bg-white px-6 py-8 text-center text-[12px] text-[#687385] md:col-span-3">
+                  در حال دریافت درخواست‌های خرید...
+                </p>
+              ) : buyRequestsError ? (
+                <p className="rounded-[12px] border border-[#F5D0D6] bg-[#FFF5F6] px-6 py-8 text-center text-[12px] font-medium text-[#D92D43] md:col-span-3">
+                  {buyRequestsError}
+                </p>
+              ) : buyRequests.length === 0 ? (
+                <p className="rounded-[12px] border border-[#DFE3EB] bg-white px-6 py-8 text-center text-[12px] text-[#687385] md:col-span-3">
+                  هنوز درخواست خریدی منتشر نشده است.
+                </p>
+              ) : (
+                buyRequests.map((request) => {
+                  const RequestIcon = request.icon;
 
-                return (
-                  <Card
-                    key={request.id}
-                    as="article"
-                    radius="xl"
-                    interactive
-                    className="flex flex-col justify-between"
-                  >
-                    <div className="space-y-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFF0F2] text-[#D92D43]">
-                          <RequestIcon className="h-5 w-5" />
-                        </span>
-                        <Badge
-                          variant={request.isUrgent ? "warning" : "success"}
-                          icon={
-                            request.isUrgent ? (
-                              <Clock className="h-3.5 w-3.5" />
-                            ) : (
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                            )
-                          }
+                  return (
+                    <Card
+                      key={request.id}
+                      as="article"
+                      radius="xl"
+                      interactive
+                      className="flex flex-col justify-between"
+                    >
+                      <div className="space-y-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFF0F2] text-[#D92D43]">
+                            <RequestIcon className="h-5 w-5" />
+                          </span>
+                          <Badge
+                            variant={request.isUrgent ? "warning" : "success"}
+                            icon={
+                              request.isUrgent ? (
+                                <Clock className="h-3.5 w-3.5" />
+                              ) : (
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                              )
+                            }
+                          >
+                            {request.status}
+                          </Badge>
+                        </div>
+
+                        <div className="space-y-1.5 pt-1">
+                          <h3 className="text-[15px] font-bold text-[#1D2433]">{request.title}</h3>
+                          <p className="text-[12px] text-[#687385]">{request.category}</p>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-2 text-[13px]">
+                          <span className="font-bold text-[#1D2433]">مقدار: {request.amount}</span>
+                          <span className="flex items-center gap-1 text-[12px] text-[#687385]">
+                            <MapPin className="h-3.5 w-3.5" />
+                            {request.city}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 space-y-3.5 border-t border-[#F1F3F7] pt-4">
+                        <div className="flex items-center justify-between text-[12px]">
+                          <span className="text-[#687385]">{request.time}</span>
+                          <span className="font-medium text-[#169B62]">{request.offers}</span>
+                        </div>
+
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          fullWidth
+                          href="/chat"
+                          leftIcon={<ArrowLeft className="h-4 w-4" />}
+                          className="bg-[#F9FAFB]"
                         >
-                          {request.status}
-                        </Badge>
+                          ارسال پیشنهاد قیمت
+                        </Button>
                       </div>
-
-                      <div className="space-y-1.5 pt-1">
-                        <h3 className="text-[15px] font-bold text-[#1D2433]">{request.title}</h3>
-                        <p className="text-[12px] text-[#687385]">{request.category}</p>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 pt-2 text-[13px]">
-                        <span className="font-bold text-[#1D2433]">مقدار: {request.amount}</span>
-                        <span className="flex items-center gap-1 text-[12px] text-[#687385]">
-                          <MapPin className="h-3.5 w-3.5" />
-                          {request.city}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-4 space-y-3.5 border-t border-[#F1F3F7] pt-4">
-                      <div className="flex items-center justify-between text-[12px]">
-                        <span className="text-[#687385]">{request.time}</span>
-                        <span className="font-medium text-[#169B62]">{request.offers}</span>
-                      </div>
-
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        fullWidth
-                        href="/chat"
-                        leftIcon={<ArrowLeft className="h-4 w-4" />}
-                        className="bg-[#F9FAFB]"
-                      >
-                        ارسال پیشنهاد قیمت
-                      </Button>
-                    </div>
-                  </Card>
-                );
-              })}
+                    </Card>
+                  );
+                })
+              )}
             </div>
           </section>
 

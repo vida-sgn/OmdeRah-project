@@ -1,9 +1,10 @@
 // app/(dashboard)/buyer/dashboard/page.tsx
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import DashboardPageHeader from "@/components/dashboard/PageHeader";
 import StatCard from "@/components/dashboard/StatCard";
 import Badge, { type BadgeVariant } from "@/components/ui/Badge";
@@ -13,7 +14,16 @@ import Input from "@/components/ui/Input";
 import Modal, { ModalBody, ModalFooter, ModalHeader } from "@/components/ui/Modal";
 import ProgressBar from "@/components/ui/ProgressBar";
 import Toast from "@/components/ui/Toast";
-import { toPersianDigits } from "@/lib/format";
+import { faDate, faNumber, toPersianDigits } from "@/lib/format";
+import {
+  authFetch,
+  buyerErrorMessage,
+  type ApiBuyRequest,
+  type ApiBuyRequestInput,
+  type ApiOrder,
+  type ApiOrderStatus,
+  type ListEnvelope,
+} from "@/lib/api";
 import {
   Box,
   CheckCircle2,
@@ -26,89 +36,7 @@ import {
   Truck,
 } from "lucide-react";
 
-type OrderStatus = "producing" | "loaded" | "transit" | "delivered";
-
-type OrderItem = {
-  id: string;
-  date: string;
-  productTitle: string;
-  unitPrice: string;
-  image: string;
-  supplierName: string;
-  supplierLocation: string;
-  quantity: string;
-  totalPrice: string;
-  statusType: OrderStatus;
-  statusLabel: string;
-};
-
-const ORDERS: OrderItem[] = [
-  {
-    id: "۱۴۰۵-۰۸۴۲",
-    date: "۱۲ مهر ۱۴۰۵",
-    productTitle: "برنج طارم هاشمی درجه یک",
-    unitPrice: "هر کیلو ۱۳۰,۰۰۰ تومان",
-    image: "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=300&q=80",
-    supplierName: "شالیکوبی خوشه طلایی",
-    supplierLocation: "مازندران · بابل",
-    quantity: "۱,۰۰۰ کیلوگرم",
-    totalPrice: "۱۳۰,۰۰۰,۰۰۰",
-    statusType: "producing",
-    statusLabel: "در حال تولید",
-  },
-  {
-    id: "۱۴۰۵-۰۸۳۹",
-    date: "۱۱ مهر ۱۴۰۵",
-    productTitle: "پسته اکبری صادراتی",
-    unitPrice: "هر کیلو ۸۴۰,۰۰۰ تومان",
-    image: "https://images.unsplash.com/photo-1615485290382-441e4d049cb5?auto=format&fit=crop&w=300&q=80",
-    supplierName: "خشکبار سبز کرمان",
-    supplierLocation: "کرمان",
-    quantity: "۱۰۰ کیلوگرم",
-    totalPrice: "۸۴,۰۰۰,۰۰۰",
-    statusType: "loaded",
-    statusLabel: "بارگیری‌شده",
-  },
-  {
-    id: "۱۴۰۵-۰۸۳۳",
-    date: "۱۰ مهر ۱۴۰۵",
-    productTitle: "برنج فجر سورت‌شده",
-    unitPrice: "هر کیلو ۹۸,۰۰۰ تومان",
-    image: "https://images.unsplash.com/photo-1516684732162-798a0062be99?auto=format&fit=crop&w=300&q=80",
-    supplierName: "تعاونی شالیکاران خزر",
-    supplierLocation: "مازندران · آمل",
-    quantity: "۵۰۰ کیلوگرم",
-    totalPrice: "۴۹,۰۰۰,۰۰۰",
-    statusType: "transit",
-    statusLabel: "در مسیر",
-  },
-  {
-    id: "۱۴۰۵-۰۸۲۱",
-    date: "۸ مهر ۱۴۰۵",
-    productTitle: "برنج صدری دم‌سیاه گیلان",
-    unitPrice: "هر کیلو ۱۶۰,۰۰۰ تومان",
-    image: "https://images.unsplash.com/photo-1536304993881-ff6e9eefa2a6?auto=format&fit=crop&w=300&q=80",
-    supplierName: "بازرگانی برنج شمال",
-    supplierLocation: "گیلان · رشت",
-    quantity: "۳۰۰ کیلوگرم",
-    totalPrice: "۴۸,۰۰۰,۰۰۰",
-    statusType: "delivered",
-    statusLabel: "تحویل‌شده",
-  },
-  {
-    id: "۱۴۰۵-۰۸۱۵",
-    date: "۶ مهر ۱۴۰۵",
-    productTitle: "برنج نیم‌دانه هاشمی",
-    unitPrice: "هر کیلو ۸۲,۰۰۰ تومان",
-    image: "https://images.unsplash.com/photo-1516684732162-798a0062be99?auto=format&fit=crop&w=300&q=80",
-    supplierName: "عمده‌فروشی دانه سبز",
-    supplierLocation: "تهران · بازار مولوی",
-    quantity: "۲۰۰ کیلوگرم",
-    totalPrice: "۱۶,۴۰۰,۰۰۰",
-    statusType: "delivered",
-    statusLabel: "تحویل‌شده",
-  },
-];
+type OrderStatus = ApiOrderStatus;
 
 const STATUS_BADGES: Record<OrderStatus, { variant: BadgeVariant; icon?: React.ReactNode }> = {
   producing: { variant: "warning", icon: <Clock className="h-3 w-3" /> },
@@ -117,27 +45,144 @@ const STATUS_BADGES: Record<OrderStatus, { variant: BadgeVariant; icon?: React.R
   delivered: { variant: "success", icon: <CheckCircle2 className="h-3 w-3" /> },
 };
 
+/** برچسب فارسی هر مرحله؛ مپینگ صفحه است و از API نمی‌آید */
+const STATUS_LABELS: Record<OrderStatus, string> = {
+  producing: "در حال تولید",
+  loaded: "بارگیری‌شده",
+  transit: "در مسیر",
+  delivered: "تحویل‌شده",
+};
+
+const isOrderStatus = (value: string | null): value is OrderStatus =>
+  value === "producing" || value === "loaded" || value === "transit" || value === "delivered";
+
+/** اعتبار خرید امانی هنوز مسیر API ندارد؛ این کارت نمایشی و دست‌نخورده می‌ماند. */
 const CREDIT_LIMIT = 500_000_000;
 const CREDIT_USED = 180_000_000;
 
 export default function BuyerDashboardPage() {
-  const [requestText, setRequestText] = useState(
+  const router = useRouter();
+  const [orders, setOrders] = useState<ApiOrder[]>([]);
+  const [ordersTotal, setOrdersTotal] = useState(0);
+  const [isLoadingOrders, setIsLoadingOrders] = useState(true);
+  const [ordersError, setOrdersError] = useState("");
+  // مرحله تحویل از ?status= خوانده می‌شود تا لینک داشبورد قابل اشتراک باشد
+  const [statusFilter, setStatusFilter] = useState<OrderStatus | "">(() => {
+    if (typeof window === "undefined") return "";
+    const fromUrl = new URLSearchParams(window.location.search).get("status");
+    return isOrderStatus(fromUrl) ? fromUrl : "";
+  });
+
+  const [activeRequestsCount, setActiveRequestsCount] = useState(0);
+  const [requestsVersion, setRequestsVersion] = useState(0);
+  const [requestTitle, setRequestTitle] = useState(
     "خرید ۱,۰۰۰ کیلوگرم برنج طارم هاشمی · تحویل در تهران"
   );
-  const [activeRequestsCount, setActiveRequestsCount] = useState(8);
+  const [requestAmount, setRequestAmount] = useState("۱,۰۰۰ کیلوگرم");
+  const [requestCity, setRequestCity] = useState("تهران");
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [requestError, setRequestError] = useState("");
   const [requestPublishedToast, setRequestPublishedToast] = useState(false);
   const [creditModalOpen, setCreditModalOpen] = useState(false);
 
   const remainingCredit = CREDIT_LIMIT - CREDIT_USED;
   const usedPercent = Math.round((CREDIT_USED / CREDIT_LIMIT) * 100);
+  const deliveredCount = orders.filter((order) => order.status === "delivered").length;
+  const inProgressCount = orders.length - deliveredCount;
 
-  const handlePublishRequest = (event: React.FormEvent) => {
+  // سفارش‌های خریدار از API؛ فیلتر وضعیت به ?status= همان مسیر می‌رود
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadOrders = async () => {
+      setIsLoadingOrders(true);
+      try {
+        const query = statusFilter ? `?status=${statusFilter}` : "";
+        const data = await authFetch<ListEnvelope<ApiOrder>>(`/api/buyer/orders${query}`);
+        if (cancelled) return;
+        setOrders(data.items);
+        setOrdersTotal(data.total);
+        setOrdersError("");
+      } catch (error) {
+        if (cancelled) return;
+        setOrders([]);
+        setOrdersTotal(0);
+        setOrdersError(buyerErrorMessage(error, "دریافت سفارش‌ها ممکن نشد."));
+      } finally {
+        if (!cancelled) setIsLoadingOrders(false);
+      }
+    };
+
+    void loadOrders();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [statusFilter]);
+
+  // تعداد درخواست‌های خرید خود خریدار؛ بعد از هر انتشار دوباره خوانده می‌شود
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadBuyRequests = async () => {
+      try {
+        const data = await authFetch<ListEnvelope<ApiBuyRequest>>(
+          "/api/buyer/requests?per_page=1"
+        );
+        if (cancelled) return;
+        setActiveRequestsCount(data.total);
+      } catch (error) {
+        if (!cancelled) {
+          setRequestError(buyerErrorMessage(error, "دریافت درخواست‌های خرید ممکن نشد."));
+        }
+      }
+    };
+
+    void loadBuyRequests();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [requestsVersion]);
+
+  const showAllOrders = () => {
+    setStatusFilter("");
+    if (statusFilter) router.replace("/buyer/dashboard");
+  };
+
+  const handlePublishRequest = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!requestText.trim()) return;
+    if (isPublishing) return;
 
-    setActiveRequestsCount((count) => count + 1);
-    setRequestPublishedToast(true);
-    window.setTimeout(() => setRequestPublishedToast(false), 3000);
+    const title = requestTitle.trim();
+    const amountLabel = requestAmount.trim();
+    const city = requestCity.trim();
+
+    if (!title || !amountLabel || !city) {
+      setRequestError("کالا، مقدار و مقصد را کامل بنویسید.");
+      return;
+    }
+
+    setIsPublishing(true);
+    setRequestError("");
+
+    try {
+      const body: ApiBuyRequestInput = {
+        title,
+        amount_label: amountLabel,
+        city,
+        is_urgent: false,
+      };
+      await authFetch<ApiBuyRequest>("/api/buyer/requests", { method: "POST", body });
+
+      setRequestPublishedToast(true);
+      window.setTimeout(() => setRequestPublishedToast(false), 3000);
+      setRequestsVersion((version) => version + 1);
+    } catch (error) {
+      setRequestError(buyerErrorMessage(error, "انتشار درخواست خرید ممکن نشد؛ دوباره تلاش کنید."));
+    } finally {
+      setIsPublishing(false);
+    }
   };
 
   return (
@@ -276,22 +321,58 @@ export default function BuyerDashboardPage() {
           <span className="text-[11px] text-[#687385]">رایگان و بدون واسطه</span>
         </div>
 
-        <form onSubmit={handlePublishRequest} className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-start">
+        <form
+          onSubmit={handlePublishRequest}
+          className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-start"
+        >
           <Input
-            id="quick-request"
-            value={requestText}
-            onChange={(event) => setRequestText(event.target.value)}
-            placeholder="کالا، مقدار و مقصد را بنویسید..."
-            aria-label="متن درخواست خرید"
-            containerClassName="flex-1"
+            id="quick-request-title"
+            value={requestTitle}
+            onChange={(event) => setRequestTitle(event.target.value)}
+            placeholder="کالا و شرایط خرید"
+            aria-label="کالای درخواستی"
+            containerClassName="flex-[2]"
             rightElement={<Box className="h-4 w-4" />}
             className="text-right"
           />
 
-          <Button type="submit" variant="primary" size="md" className="sm:mt-0">
+          <Input
+            id="quick-request-amount"
+            value={requestAmount}
+            onChange={(event) => setRequestAmount(event.target.value)}
+            placeholder="مقدار"
+            aria-label="مقدار درخواستی"
+            containerClassName="flex-1"
+            className="text-right"
+          />
+
+          <Input
+            id="quick-request-city"
+            value={requestCity}
+            onChange={(event) => setRequestCity(event.target.value)}
+            placeholder="مقصد"
+            aria-label="مقصد تحویل"
+            containerClassName="flex-1"
+            className="text-right"
+          />
+
+          <Button
+            type="submit"
+            variant="primary"
+            size="md"
+            className="sm:mt-0"
+            isLoading={isPublishing}
+            loadingText="در حال انتشار..."
+          >
             انتشار درخواست
           </Button>
         </form>
+
+        {requestError && (
+          <p className="rounded-[8px] border border-[#F5D0D6] bg-[#FFF5F6] px-3 py-2 text-right text-[11px] font-medium text-[#D92D43]">
+            {requestError}
+          </p>
+        )}
 
         <p className="text-right text-[11px] text-[#687385]">
           کالا، مقدار و مقصد را بنویسید؛ با یک کلیک درخواست شما برای تأمین‌کنندگان مرتبط منتشر
@@ -304,14 +385,17 @@ export default function BuyerDashboardPage() {
         <div className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center">
           <div className="space-y-1 text-right">
             <h2 className="text-[16px] font-bold text-[#1D2433]">سفارش‌های اخیر</h2>
-            <p className="text-[11px] text-[#687385]">۵ سفارش · ۳ در جریان · ۲ تحویل‌شده</p>
+            <p className="text-[11px] text-[#687385]">
+              {toPersianDigits(ordersTotal)} سفارش · {toPersianDigits(inProgressCount)} در جریان ·{" "}
+              {toPersianDigits(deliveredCount)} تحویل‌شده
+            </p>
           </div>
 
           <div className="flex items-center gap-2 self-start sm:self-auto">
             <Button variant="secondary" size="xs" className="rounded-full">
               ۳۰ روز گذشته
             </Button>
-            <Button variant="outline-brand" size="xs">
+            <Button variant="outline-brand" size="xs" onClick={showAllOrders}>
               همه سفارش‌ها
             </Button>
           </div>
@@ -329,69 +413,91 @@ export default function BuyerDashboardPage() {
             </div>
 
             <div className="divide-y divide-[#F1F3F7]">
-              {ORDERS.map((order) => {
-                const status = STATUS_BADGES[order.statusType];
+              {isLoadingOrders ? (
+                <div className="px-5 py-10 text-center text-[12px] text-[#687385]">
+                  در حال دریافت سفارش‌ها...
+                </div>
+              ) : ordersError ? (
+                <div className="px-5 py-10 text-center text-[12px] font-medium text-[#D92D43]">
+                  {ordersError}
+                </div>
+              ) : orders.length === 0 ? (
+                <div className="px-5 py-10 text-center text-[12px] text-[#687385]">
+                  سفارشی برای نمایش وجود ندارد.
+                </div>
+              ) : (
+                orders.map((order) => {
+                  const status = STATUS_BADGES[order.status];
 
-                return (
-                  <div
-                    key={order.id}
-                    className="grid grid-cols-12 items-center px-5 py-3.5 transition-colors hover:bg-[#FAFBFD]"
-                  >
-                    <div className="col-span-2 space-y-0.5 text-right">
-                      <div className="text-[12px] font-bold text-[#1D2433]">{order.id}</div>
-                      <div className="text-[10px] text-[#98A2B3]">{order.date}</div>
-                    </div>
-
-                    <div className="col-span-3 flex min-w-0 items-center gap-3">
-                      <div className="relative h-10 w-11 shrink-0 overflow-hidden rounded-[8px] border border-[#DFE3EB] bg-[#F2F4F7]">
-                        <Image
-                          src={order.image}
-                          alt={order.productTitle}
-                          fill
-                          sizes="44px"
-                          className="object-cover"
-                        />
+                  return (
+                    <div
+                      key={order.id}
+                      className="grid grid-cols-12 items-center px-5 py-3.5 transition-colors hover:bg-[#FAFBFD]"
+                    >
+                      <div className="col-span-2 space-y-0.5 text-right">
+                        <div className="text-[12px] font-bold text-[#1D2433]">
+                          {toPersianDigits(order.order_number)}
+                        </div>
+                        <div className="text-[10px] text-[#98A2B3]">{faDate(order.created_at)}</div>
                       </div>
-                      <div className="min-w-0 space-y-0.5 text-right">
-                        <Link
-                          href="/product"
-                          className="block truncate text-[12px] font-bold text-[#1D2433] hover:text-[#D92D43]"
-                        >
-                          {order.productTitle}
-                        </Link>
-                        <div className="truncate text-[10px] text-[#687385]">{order.unitPrice}</div>
+
+                      <div className="col-span-3 flex min-w-0 items-center gap-3">
+                        <div className="relative h-10 w-11 shrink-0 overflow-hidden rounded-[8px] border border-[#DFE3EB] bg-[#F2F4F7]">
+                          <Image
+                            src={order.image_url}
+                            alt={order.product_title}
+                            fill
+                            sizes="44px"
+                            className="object-cover"
+                          />
+                        </div>
+                        <div className="min-w-0 space-y-0.5 text-right">
+                          <Link
+                            href={order.product_id ? `/product?id=${order.product_id}` : "/product"}
+                            className="block truncate text-[12px] font-bold text-[#1D2433] hover:text-[#D92D43]"
+                          >
+                            {order.product_title}
+                          </Link>
+                          <div className="truncate text-[10px] text-[#687385]">
+                            هر کیلو {faNumber(order.unit_price)} تومان
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="col-span-2 space-y-0.5 text-right">
+                        <div className="text-[12px] font-bold text-[#1D2433]">
+                          {order.supplier_name}
+                        </div>
+                        <div className="text-[10px] text-[#98A2B3]">{order.supplier_location}</div>
+                      </div>
+
+                      <div className="col-span-2 text-center text-[12px] font-bold text-[#1D2433]">
+                        {order.quantity_label}
+                      </div>
+
+                      <div className="col-span-1 space-y-0.5 text-center">
+                        <div className="text-[12px] font-bold text-[#1D2433]">
+                          {faNumber(order.total_price)}
+                        </div>
+                        <div className="text-[10px] text-[#98A2B3]">تومان</div>
+                      </div>
+
+                      <div className="col-span-2 flex justify-end">
+                        <Badge variant={status.variant} icon={status.icon}>
+                          {STATUS_LABELS[order.status]}
+                        </Badge>
                       </div>
                     </div>
-
-                    <div className="col-span-2 space-y-0.5 text-right">
-                      <div className="text-[12px] font-bold text-[#1D2433]">{order.supplierName}</div>
-                      <div className="text-[10px] text-[#98A2B3]">{order.supplierLocation}</div>
-                    </div>
-
-                    <div className="col-span-2 text-center text-[12px] font-bold text-[#1D2433]">
-                      {order.quantity}
-                    </div>
-
-                    <div className="col-span-1 space-y-0.5 text-center">
-                      <div className="text-[12px] font-bold text-[#1D2433]">{order.totalPrice}</div>
-                      <div className="text-[10px] text-[#98A2B3]">تومان</div>
-                    </div>
-
-                    <div className="col-span-2 flex justify-end">
-                      <Badge variant={status.variant} icon={status.icon}>
-                        {order.statusLabel}
-                      </Badge>
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </div>
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-[#DFE3EB] bg-[#FAFBFD] px-5 py-3 text-[11px] text-[#687385]">
           <span>مبالغ کالا بدون هزینه حمل نمایش داده می‌شوند.</span>
-          <span>نمایش ۵ سفارش اخیر</span>
+          <span>نمایش {toPersianDigits(orders.length)} سفارش اخیر</span>
         </div>
       </Card>
     </div>

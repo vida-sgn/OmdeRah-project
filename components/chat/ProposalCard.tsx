@@ -12,6 +12,11 @@ interface ProposalCardProps {
   total: string;
   accepted: boolean;
   onToggleAccepted: () => void;
+  /** فقط پیشنهاد در انتظار پاسخ فروشنده قابل پذیرش است */
+  canAccept?: boolean;
+  /** دکمه پذیرش تا پایان درخواست غیرفعال می‌ماند */
+  isSubmitting?: boolean;
+  onCounter?: () => void;
   className?: string;
 }
 
@@ -23,6 +28,9 @@ export default function ProposalCard({
   total,
   accepted,
   onToggleAccepted,
+  canAccept = true,
+  isSubmitting = false,
+  onCounter,
   className,
 }: ProposalCardProps) {
   return (
@@ -43,21 +51,25 @@ export default function ProposalCard({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
-        <Button
-          type="button"
-          variant={accepted ? "success" : "primary"}
-          size="sm"
-          onClick={onToggleAccepted}
-          rightIcon={accepted ? <Check className="h-4 w-4" /> : undefined}
-        >
-          {accepted ? "پیشنهاد پذیرفته شد" : "پذیرش پیشنهاد"}
-        </Button>
+      {canAccept || accepted ? (
+        <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+          <Button
+            type="button"
+            variant={accepted ? "success" : "primary"}
+            size="sm"
+            onClick={onToggleAccepted}
+            disabled={accepted || !canAccept}
+            isLoading={isSubmitting}
+            rightIcon={accepted ? <Check className="h-4 w-4" /> : undefined}
+          >
+            {accepted ? "پیشنهاد پذیرفته شد" : "پذیرش پیشنهاد"}
+          </Button>
 
-        <Button type="button" variant="outline-brand" size="sm">
-          پیشنهاد متقابل
-        </Button>
-      </div>
+          <Button type="button" variant="outline-brand" size="sm" onClick={onCounter}>
+            پیشنهاد متقابل
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }
