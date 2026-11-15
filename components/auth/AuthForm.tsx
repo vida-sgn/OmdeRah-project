@@ -6,15 +6,25 @@ import { ArrowRight, Clock } from "lucide-react";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import Tabs from "@/components/ui/Tabs";
+import {
+  apiErrorMessage,
+  postJSON,
+  setToken,
+  type AccountRole,
+  type SendOtpResponse,
+  type VerifyOtpResponse,
+} from "@/lib/api";
 import { isValidMobile, onlyDigits, toEnglishDigits, toPersianDigits } from "@/lib/format";
 import { cn } from "@/lib/cn";
 
+/** تب‌های فرم؛ «supplier» نام نمایشی تب است و API آن را به seller تبدیل می‌کند */
 export type AuthRole = "buyer" | "supplier";
 
 interface AuthFormProps {
   defaultRole?: AuthRole;
   showRoleTabs?: boolean;
-  onSuccess: (role: AuthRole) => void;
+  /** نقش نهایی حساب از پاسخ API می‌آید: buyer یا seller */
+  onSuccess: (role: AccountRole) => void;
   className?: string;
 }
 
@@ -22,6 +32,13 @@ const OTP_LENGTH = 4;
 const RESEND_SECONDS = 120;
 
 const normalizePhone = (phone: string): string => onlyDigits(phone).replace(/^0+/, "");
+
+/** کد آزمایشی فقط در کنسول مرورگر و فقط در محیط توسعه ثبت می‌شود؛ در UI نمایش داده نمی‌شود */
+const logDevCode = (code: string) => {
+  if (process.env.NODE_ENV === "production") return;
+  // TODO: با اتصال سرویس پیامک واقعی، dev_code از پاسخ send-otp حذف و این لاگ پاک شود.
+  console.info("[omderah] dev OTP code:", code);
+};
 
 /** فرم مشترک ورود/ثبت‌نام با شماره همراه و کد یک‌بارمصرف؛ هم در مودال و هم در صفحه ورود */
 export default function AuthForm({
@@ -43,14 +60,6 @@ export default function AuthForm({
 
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
   const phoneInputRef = useRef<HTMLInputElement>(null);
-  const timeoutRef = useRef<number | null>(null);
-
-  useEffect(
-    () => () => {
-      if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
-    },
-    []
-  );
 
   useEffect(() => {
     if (step === 2) {
@@ -73,7 +82,7 @@ export default function AuthForm({
       .padStart(2, "0")}:${(timer % 60).toString().padStart(2, "0")}`
   );
 
-  const handleSendCode = () => {
+  const handleSendCode = async () => {
     setPhoneError("");
     const normalized = normalizePhone(phone);
 
@@ -87,11 +96,19 @@ export default function AuthForm({
     }
 
     setIsSubmitting(true);
-    timeoutRef.current = window.setTimeout(() => {
-      setIsSubmitting(false);
+    try {
+      const response = await postJSON<SendOtpResponse>("/api/auth/send-otp", {
+        phone: normalized,
+        role,
+      });
+      logDevCode(response.dev_code);
       setStep(2);
-      setTimer(RESEND_SECONDS);
-    }, 800);
+      setTimer(response.expires_in_seconds > 0 ? response.expires_in_seconds : RESEND_SECONDS);
+    } catch (error) {
+      setPhoneError(apiErrorMessage(error, "ارسال کد تأیید ممکن نشد؛ دوباره تلاش کنید."));
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleOtpChange = (index: number, value: string) => {
@@ -129,25 +146,49 @@ export default function AuthForm({
     otpRefs.current[Math.min(pasted.length, OTP_LENGTH - 1)]?.focus();
   };
 
-  const handleVerifyOtp = () => {
+  const handleVerifyOtp = async () => {
     if (otpValues.some((digit) => !digit)) {
       setOtpError(`لطفاً کد ${toPersianDigits(OTP_LENGTH)} رقمی را کامل وارد کنید.`);
       return;
     }
 
+    setOtpError("");
     setIsSubmitting(true);
-    timeoutRef.current = window.setTimeout(() => {
+    try {
+      const response = await postJSON<VerifyOtpResponse>("/api/auth/verify-otp", {
+        phone: normalizePhone(phone),
+        code: otpValues.join(""),
+      });
+      setToken(response.token);
+      onSuccess(response.user.role);
+    } catch (error) {
+      setOtpError(apiErrorMessage(error, "تأیید کد ممکن نشد؛ دوباره تلاش کنید."));
+      setOtpValues(Array(OTP_LENGTH).fill(""));
+      otpRefs.current[0]?.focus();
+    } finally {
       setIsSubmitting(false);
-      onSuccess(role);
-    }, 900);
+    }
   };
 
-  const handleResend = () => {
+  const handleResend = async () => {
     if (!canResend) return;
+
     setOtpValues(Array(OTP_LENGTH).fill(""));
     setOtpError("");
-    setTimer(RESEND_SECONDS);
-    otpRefs.current[0]?.focus();
+    setIsSubmitting(true);
+    try {
+      const response = await postJSON<SendOtpResponse>("/api/auth/send-otp", {
+        phone: normalizePhone(phone),
+        role,
+      });
+      logDevCode(response.dev_code);
+      setTimer(response.expires_in_seconds > 0 ? response.expires_in_seconds : RESEND_SECONDS);
+    } catch (error) {
+      setOtpError(apiErrorMessage(error, "ارسال مجدد کد ممکن نشد؛ دوباره تلاش کنید."));
+    } finally {
+      setIsSubmitting(false);
+      otpRefs.current[0]?.focus();
+    }
   };
 
   const goBackToPhone = () => {

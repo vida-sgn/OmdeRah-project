@@ -1,8 +1,9 @@
 // app/(main)/product/page.tsx
 "use client";
 
-import { useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Image from "next/image";
+import { useSearchParams } from "next/navigation";
 import {
   Bookmark,
   Check,
@@ -18,10 +19,18 @@ import Badge, { type BadgeVariant } from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Chip from "@/components/ui/Chip";
+import EmptyState from "@/components/ui/EmptyState";
 import Modal from "@/components/ui/Modal";
 import Tabs, { type TabItem } from "@/components/ui/Tabs";
 import Toast from "@/components/ui/Toast";
-import { faNumber, toPersianDigits } from "@/lib/format";
+import {
+  ApiError,
+  apiErrorMessage,
+  badgeVariantOf,
+  getJSON,
+  type ApiProduct,
+} from "@/lib/api";
+import { faNumber, toEnglishDigits, toPersianDigits } from "@/lib/format";
 import { site } from "@/lib/site";
 
 type VolumeTier = "tier1" | "tier2" | "tier3";
@@ -135,20 +144,52 @@ const SPECIFICATIONS = [
   { key: "گواهی بهداشت و سیب سلامت", value: "دارد (قابل استعلام در پیش‌فاکتور)" },
 ];
 
-const PRODUCT_SPECS = [
-  { label: "نوع برنج", value: "طارم هاشمی · درجه یک" },
-  { label: "مبدأ عرضه", value: "مازندران، ایران" },
-  { label: "بسته‌بندی", value: "کیسه ۱۰ کیلوگرمی" },
-  { label: "واحد مقایسه قیمت", value: "تومان / کیلوگرم" },
-];
-
 const TABS: TabItem<ProductTab>[] = [
   { id: "suppliers", label: "تأمین‌کنندگان" },
   { id: "priceHistory", label: "تغییرات قیمت" },
   { id: "specs", label: "مشخصات کالا" },
 ];
 
+/** قاب مشترک حالت‌های بارگذاری، خطا و ۴۰۴ صفحه کالا */
+function ProductPageFrame({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="min-h-screen w-full bg-[#F7F8FA]">
+      <main className="mx-auto max-w-[1280px] px-6 py-6">
+        <Breadcrumbs
+          className="mb-3"
+          items={[{ label: "عمده‌راه", href: "/" }, { label: "کالای عمده" }]}
+        />
+        {children}
+      </main>
+    </div>
+  );
+}
+
+/** شناسه کالا در آدرس می‌آید: /product?id=1 */
 export default function ProductComparePage() {
+  return (
+    <Suspense
+      fallback={
+        <ProductPageFrame>
+          <p className="rounded-[12px] border border-[#DFE3EB] bg-white px-6 py-10 text-center text-[12px] text-[#687385]">
+            در حال دریافت کالا...
+          </p>
+        </ProductPageFrame>
+      }
+    >
+      <ProductDetail />
+    </Suspense>
+  );
+}
+
+function ProductDetail() {
+  const productId = useSearchParams().get("id");
+  const [product, setProduct] = useState<ApiProduct | null>(null);
+  const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "missing" | "error">(
+    "loading"
+  );
+  const [loadError, setLoadError] = useState("");
+
   const [selectedSupplierId, setSelectedSupplierId] = useState(1);
   const [selectedTier, setSelectedTier] = useState<VolumeTier>("tier3");
   const [activeTab, setActiveTab] = useState<ProductTab>("suppliers");
@@ -158,6 +199,38 @@ export default function ProductComparePage() {
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [copiedToast, setCopiedToast] = useState(false);
+
+  // کالا از GET /api/products/{id} خوانده می‌شود؛ ۴۰۴ به EmptyState می‌رسد
+  useEffect(() => {
+    const id = Number(toEnglishDigits(productId ?? ""));
+    if (!Number.isInteger(id) || id <= 0) {
+      setLoadStatus("missing");
+      return;
+    }
+
+    let cancelled = false;
+    setLoadStatus("loading");
+
+    getJSON<ApiProduct>(`/api/products/${id}`)
+      .then((data) => {
+        if (cancelled) return;
+        setProduct(data);
+        setLoadStatus("ready");
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        if (error instanceof ApiError && error.status === 404) {
+          setLoadStatus("missing");
+          return;
+        }
+        setLoadError(apiErrorMessage(error));
+        setLoadStatus("error");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [productId]);
 
   const filteredSuppliers = SUPPLIERS.filter((supplier) => {
     if (onlyVerified && !supplier.verified) return false;
@@ -189,6 +262,45 @@ export default function ProductComparePage() {
     if (supplier.available[tier]) setSelectedTier(tier);
   };
 
+  // حالت‌های بارگذاری، خطا و ۴۰۴ پیش از رندر جزییات کالا
+  if (loadStatus !== "ready" || !product) {
+    return (
+      <ProductPageFrame>
+        {loadStatus === "error" ? (
+          <p className="rounded-[12px] border border-[#F5D0D6] bg-[#FFF5F6] px-6 py-10 text-center text-[12px] font-medium text-[#D92D43]">
+            {loadError}
+          </p>
+        ) : loadStatus === "missing" ? (
+          <EmptyState
+            title="کالای مورد نظر پیدا نشد!"
+            description="ممکن است این کالا حذف شده باشد یا نشانی صفحه نادرست باشد."
+            action={
+              <Button variant="primary" size="sm" href="/search">
+                مشاهده همه کالاها
+              </Button>
+            }
+          />
+        ) : (
+          <p className="rounded-[12px] border border-[#DFE3EB] bg-white px-6 py-10 text-center text-[12px] text-[#687385]">
+            در حال دریافت کالا...
+          </p>
+        )}
+      </ProductPageFrame>
+    );
+  }
+
+  // تصویر کالا از API؛ دو تصویر نمونه صفحه فقط برای گالری نمایشی می‌مانند
+  const galleryImages = product.image_url
+    ? [product.image_url, ...GALLERY.filter((image) => image !== product.image_url)].slice(0, 3)
+    : GALLERY;
+
+  const productSpecs = [
+    { label: "تأمین‌کننده", value: product.supplier_name },
+    { label: "مبدأ عرضه", value: product.province ? `${product.province}، ایران` : "—" },
+    { label: "حداقل سفارش", value: product.min_order_label },
+    { label: "واحد مقایسه قیمت", value: product.unit },
+  ];
+
   return (
     <div className="min-h-screen w-full bg-[#F7F8FA]">
       <Toast show={copiedToast}>لینک صفحه محصول در حافظه کپی شد!</Toast>
@@ -203,15 +315,15 @@ export default function ProductComparePage() {
       >
         <div className="relative aspect-[3/2] max-h-[72vh] w-full overflow-hidden rounded-[8px] bg-[#F2F4F7]">
           <Image
-            src={GALLERY[activeImage]}
-            alt="برنج طارم هاشمی درجه یک"
+            src={galleryImages[activeImage]}
+            alt={product.title}
             fill
             sizes="760px"
             className="object-cover"
           />
         </div>
         <div className="flex items-center justify-center gap-3 pt-3">
-          {GALLERY.map((image, index) => (
+          {galleryImages.map((image, index) => (
             <button
               key={image}
               type="button"
@@ -233,18 +345,23 @@ export default function ProductComparePage() {
           items={[
             { label: "عمده‌راه", href: "/" },
             { label: "کشاورزی و غذایی", href: "/search" },
-            { label: "برنج ایرانی" },
+            { label: product.title },
           ]}
         />
 
         <div className="mb-6 flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2.5">
-              <h1 className="text-[24px] font-bold text-[#1D2433]">برنج طارم هاشمی درجه یک</h1>
-              <Badge variant="danger">پرفروش</Badge>
+              <h1 className="text-[24px] font-bold text-[#1D2433]">{product.title}</h1>
+              {product.badge && (
+                <Badge variant={badgeVariantOf(product.badge_variant) ?? "neutral"}>
+                  {product.badge}
+                </Badge>
+              )}
             </div>
             <p className="text-[13px] text-[#687385]">
-              برنج ایرانی · عرضه عمده در کیسه‌های ۱۰ کیلوگرمی · مقایسه ۴ تأمین‌کننده
+              {product.supplier_name} · {product.supplier_location} · مقایسه{" "}
+              {toPersianDigits(filteredSuppliers.length)} تأمین‌کننده
             </p>
           </div>
 
@@ -551,8 +668,8 @@ export default function ProductComparePage() {
               aria-label="بزرگ‌نمایی تصویر محصول"
             >
               <Image
-                src={GALLERY[activeImage]}
-                alt="برنج طارم هاشمی درجه یک"
+                src={galleryImages[activeImage]}
+                alt={product.title}
                 fill
                 sizes="(min-width: 1024px) 33vw, 92vw"
                 className="object-cover transition-transform duration-300 group-hover:scale-105"
@@ -563,7 +680,7 @@ export default function ProductComparePage() {
             </button>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              {GALLERY.map((image, index) => (
+              {galleryImages.map((image, index) => (
                 <button
                   key={image}
                   type="button"
@@ -583,16 +700,16 @@ export default function ProductComparePage() {
             <div className="flex items-center justify-between rounded-[10px] border border-[#F5D0D6] bg-[#FFF5F6] p-3.5">
               <div className="space-y-0.5 text-right">
                 <div className="text-[12px] font-bold text-[#1D2433]">حداقل سفارش</div>
-                <div className="text-[11px] text-[#687385]">۵۰ کیسه ۱۰ کیلوگرمی</div>
+                <div className="text-[11px] text-[#687385]">{product.supplier_name}</div>
               </div>
-              <div className="text-[15px] font-bold text-[#D92D43]">۵۰۰ کیلوگرم</div>
+              <div className="text-[15px] font-bold text-[#D92D43]">{product.min_order_label}</div>
             </div>
 
             <div className="space-y-3 pt-2">
               <h3 className="text-[14px] font-bold text-[#1D2433]">مشخصات کالا</h3>
 
               <dl className="divide-y divide-[#F1F3F7] text-[12px]">
-                {PRODUCT_SPECS.map((row) => (
+                {productSpecs.map((row) => (
                   <div key={row.label} className="flex items-center justify-between gap-3 py-2.5">
                     <dt className="text-[#687385]">{row.label}</dt>
                     <dd className="text-left font-bold text-[#1D2433]">{row.value}</dd>

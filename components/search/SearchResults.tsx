@@ -1,7 +1,7 @@
 // components/search/SearchResults.tsx
 "use client";
 
-import { use, useMemo, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, Search } from "lucide-react";
 import Breadcrumbs from "@/components/Breadcrumbs";
@@ -12,145 +12,14 @@ import Chip from "@/components/ui/Chip";
 import EmptyState from "@/components/ui/EmptyState";
 import Select from "@/components/ui/Select";
 import Toggle from "@/components/ui/Toggle";
+import {
+  apiErrorMessage,
+  badgeVariantOf,
+  getJSON,
+  type ApiProduct,
+  type ListEnvelope,
+} from "@/lib/api";
 import { faNumber, toEnglishDigits, toPersianDigits } from "@/lib/format";
-
-type SearchProduct = ProductCardData & {
-  province: string;
-  ratingValue: number;
-  minOrderValue: number;
-  minPrice: number;
-  maxPrice: number;
-  readyToShip: boolean;
-};
-
-const PRODUCTS: SearchProduct[] = [
-  {
-    id: 1,
-    title: "برنج طارم هاشمی درجه یک",
-    supplier: "شالیکوبی خوشه طلایی · مازندران · بابل",
-    province: "مازندران",
-    rating: "۴.۹",
-    ratingValue: 4.9,
-    minOrder: "۵۰۰ کیلوگرم",
-    minOrderValue: 500,
-    price: "۱۲۸,۰۰۰ تا ۱۳۲,۰۰۰",
-    minPrice: 128000,
-    maxPrice: 132000,
-    unit: "تومان / کیلوگرم",
-    badge: "آماده ارسال · ۲ روزه",
-    badgeVariant: "success",
-    readyToShip: true,
-    ctaLabel: "استعلام سریع قیمت",
-    ctaHref: "/chat",
-    image:
-      "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=600&q=80",
-  },
-  {
-    id: 2,
-    title: "برنج صدری دم‌سیاه گیلان",
-    supplier: "بازرگانی برنج شمال · گیلان · رشت",
-    province: "گیلان",
-    rating: "۴.۸",
-    ratingValue: 4.8,
-    minOrder: "۳۰۰ کیلوگرم",
-    minOrderValue: 300,
-    price: "۱۵۸,۰۰۰ تا ۱۶۸,۰۰۰",
-    minPrice: 158000,
-    maxPrice: 168000,
-    unit: "تومان / کیلوگرم",
-    badge: "آماده ارسال · ۳ روزه",
-    badgeVariant: "success",
-    readyToShip: true,
-    ctaLabel: "استعلام سریع قیمت",
-    ctaHref: "/chat",
-    image:
-      "https://images.unsplash.com/photo-1536304993881-ff6e9eefa2a6?auto=format&fit=crop&w=600&q=80",
-  },
-  {
-    id: 3,
-    title: "برنج فجر سورت‌شده",
-    supplier: "تعاونی شالیکاران خزر · مازندران · آمل",
-    province: "مازندران",
-    rating: "۴.۷",
-    ratingValue: 4.7,
-    minOrder: "۵۰۰ کیلوگرم",
-    minOrderValue: 500,
-    price: "۹۵,۰۰۰ تا ۱۰۲,۰۰۰",
-    minPrice: 95000,
-    maxPrice: 102000,
-    unit: "تومان / کیلوگرم",
-    badge: "آماده ارسال · ۲ روزه",
-    badgeVariant: "success",
-    readyToShip: true,
-    ctaLabel: "استعلام سریع قیمت",
-    ctaHref: "/chat",
-    image:
-      "https://images.unsplash.com/photo-1516684732162-798a0062be99?auto=format&fit=crop&w=600&q=80",
-  },
-  {
-    id: 4,
-    title: "برنج شیرودی ممتاز",
-    supplier: "شالیکوبی دانه سفید · مازندران · تنکابن",
-    province: "مازندران",
-    rating: "۴.۶",
-    ratingValue: 4.6,
-    minOrder: "۲۰۰ کیلوگرم",
-    minOrderValue: 200,
-    price: "۸۸,۰۰۰ تا ۹۴,۰۰۰",
-    minPrice: 88000,
-    maxPrice: 94000,
-    unit: "تومان / کیلوگرم",
-    badge: "آماده ارسال · ۱ روزه",
-    badgeVariant: "success",
-    readyToShip: true,
-    ctaLabel: "استعلام سریع قیمت",
-    ctaHref: "/chat",
-    image:
-      "https://images.unsplash.com/photo-1613728913293-c99bb00ef39c?auto=format&fit=crop&w=600&q=80",
-  },
-  {
-    id: 5,
-    title: "برنج طارم محلی معطر",
-    supplier: "بازرگانی کشت سبز · گیلان · لاهیجان",
-    province: "گیلان",
-    rating: "۴.۸",
-    ratingValue: 4.8,
-    minOrder: "۱۰۰ کیلوگرم",
-    minOrderValue: 100,
-    price: "۱۴۰,۰۰۰ تا ۱۴۸,۰۰۰",
-    minPrice: 140000,
-    maxPrice: 148000,
-    unit: "تومان / کیلوگرم",
-    badge: "آماده ارسال · ۲ روزه",
-    badgeVariant: "success",
-    readyToShip: true,
-    ctaLabel: "استعلام سریع قیمت",
-    ctaHref: "/chat",
-    image:
-      "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=600&q=80",
-  },
-  {
-    id: 6,
-    title: "برنج نیم‌دانه هاشمی",
-    supplier: "عمده‌فروشی دانه سبز · تهران · بازار مولوی",
-    province: "تهران",
-    rating: "۴.۷",
-    ratingValue: 4.7,
-    minOrder: "۱۰۰ کیلوگرم",
-    minOrderValue: 100,
-    price: "۸۰,۰۰۰ تا ۸۶,۰۰۰",
-    minPrice: 80000,
-    maxPrice: 86000,
-    unit: "تومان / کیلوگرم",
-    badge: "آماده ارسال · امروز",
-    badgeVariant: "success",
-    readyToShip: true,
-    ctaLabel: "استعلام سریع قیمت",
-    ctaHref: "/chat",
-    image:
-      "https://images.unsplash.com/photo-1516684732162-798a0062be99?auto=format&fit=crop&w=600&q=80",
-  },
-];
 
 const PROVINCES = [
   { name: "مازندران", count: "۲۲" },
@@ -174,13 +43,27 @@ const SORT_OPTIONS = [
   { value: "rating", label: "بالاترین امتیاز" },
 ];
 
-const TOTAL_PAGES = 8;
+const PER_PAGE = 12;
 
-/** جستجو در عنوان، نام تأمین‌کننده و استان؛ با کوئری خام تا متن فارسی دست‌نخورده بماند */
-const matchesQuery = (product: SearchProduct, query: string): boolean =>
-  product.title.includes(query) ||
-  product.supplier.includes(query) ||
-  product.province.includes(query);
+/** کالای API → داده کارت؛ قیمت پایه و حداقل سفارش متن آماده بک‌اند هستند */
+const toProductCard = (product: ApiProduct): ProductCardData => ({
+  id: product.id,
+  title: product.title,
+  supplier: product.supplier_location
+    ? `${product.supplier_name} · ${product.supplier_location}`
+    : product.supplier_name,
+  minOrder: product.min_order_label,
+  price: faNumber(product.price_from),
+  pricePrefix: "از",
+  unit: product.unit,
+  badge: product.badge || undefined,
+  badgeVariant: badgeVariantOf(product.badge_variant),
+  rating: product.rating_value > 0 ? toPersianDigits(product.rating_value.toFixed(1)) : undefined,
+  ctaLabel: "استعلام سریع قیمت",
+  ctaHref: "/chat",
+  href: `/product?id=${product.id}`,
+  image: product.image_url,
+});
 
 export default function SearchResults({
   searchParams,
@@ -211,6 +94,12 @@ export default function SearchResults({
   const [sortBy, setSortBy] = useState("relevant");
   const [currentPage, setCurrentPage] = useState(1);
 
+  const [items, setItems] = useState<ProductCardData[]>([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+
   const [openSections, setOpenSections] = useState({
     price: true,
     minOrder: true,
@@ -228,6 +117,7 @@ export default function SearchResults({
   };
 
   const toggleProvince = (province: string) => {
+    setCurrentPage(1);
     setSelectedProvinces((previous) =>
       previous.includes(province)
         ? previous.filter((item) => item !== province)
@@ -244,10 +134,12 @@ export default function SearchResults({
   const handleApplyPrice = () => {
     const min = parsePriceInput(minPriceInput);
     const max = parsePriceInput(maxPriceInput) || 1_000_000;
+    setCurrentPage(1);
     setAppliedPrice({ min, max });
   };
 
   const clearAllFilters = () => {
+    setCurrentPage(1);
     setAppliedPrice(null);
     setMinPriceInput("");
     setMaxPriceInput("");
@@ -256,43 +148,64 @@ export default function SearchResults({
     setOnlyReadyToShip(false);
   };
 
-  const clearQuery = () => router.replace("/search");
+  const clearQuery = () => {
+    setCurrentPage(1);
+    router.replace("/search");
+  };
 
-  const filteredProducts = useMemo(() => {
-    const base = query ? PRODUCTS.filter((product) => matchesQuery(product, query)) : PRODUCTS;
+  // فیلترها همان پارامترهای GET /api/products هستند؛ هر تغییر فیلتر یک درخواست تازه می‌فرستد
+  useEffect(() => {
+    let cancelled = false;
 
-    return base
-      .filter((product) => {
-        if (
-          appliedPrice &&
-          (product.maxPrice < appliedPrice.min || product.minPrice > appliedPrice.max)
-        ) {
-          return false;
-        }
-        if (selectedMinOrder !== "none" && product.minOrderValue > parseInt(selectedMinOrder, 10)) {
-          return false;
-        }
-        if (selectedProvinces.length > 0 && !selectedProvinces.includes(product.province)) {
-          return false;
-        }
-        if (onlyReadyToShip && !product.readyToShip) {
-          return false;
-        }
-        return true;
-      })
-      .sort((a, b) => {
-        if (sortBy === "cheapest") return a.minPrice - b.minPrice;
-        if (sortBy === "expensive") return b.maxPrice - a.maxPrice;
-        if (sortBy === "rating") return b.ratingValue - a.ratingValue;
-        return Number(a.id) - Number(b.id);
-      });
-  }, [query, appliedPrice, selectedMinOrder, selectedProvinces, onlyReadyToShip, sortBy]);
+    const params = new URLSearchParams();
+    if (query) params.set("q", query);
+    // بک‌اند یک استان را دقیق می‌پذیرد؛ بقیه انتخاب‌ها هم فرستاده می‌شوند و اولی اعمال می‌شود
+    selectedProvinces.forEach((province) => params.append("province", province));
+    if (appliedPrice?.min) params.set("min_price", String(appliedPrice.min));
+    if (appliedPrice?.max) params.set("max_price", String(appliedPrice.max));
+    if (selectedMinOrder !== "none") params.set("min_order", selectedMinOrder);
+    if (onlyReadyToShip) params.set("ready_to_ship", "1");
+    params.set("sort", sortBy);
+    params.set("page", String(currentPage));
+    params.set("per_page", String(PER_PAGE));
 
-  const suppliersCount = new Set(filteredProducts.map((product) => product.supplier)).size;
+    const load = async () => {
+      setIsLoading(true);
+      try {
+        const data = await getJSON<ListEnvelope<ApiProduct>>(`/api/products?${params.toString()}`);
+        if (cancelled) return;
+        setItems(data.items.map(toProductCard));
+        setTotal(data.total);
+        setTotalPages(Math.max(data.total_pages, 1));
+        setLoadError("");
+      } catch (error) {
+        if (cancelled) return;
+        setItems([]);
+        setTotal(0);
+        setTotalPages(1);
+        setLoadError(apiErrorMessage(error));
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+
+    void load();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [query, appliedPrice, selectedMinOrder, selectedProvinces, onlyReadyToShip, sortBy, currentPage]);
+
+  const suppliersCount = new Set(items.map((product) => product.supplier)).size;
 
   const visibleProvinces = PROVINCES.filter((province) =>
     province.name.includes(provinceSearch)
   ).slice(0, showAllProvinces ? PROVINCES.length : 3);
+
+  // شماره صفحه‌های قابل نمایش در نوار پایین نتایج
+  const pageNumbers = Array.from({ length: Math.min(totalPages, 3) }, (_, index) => index + 1);
+  const firstShownItem = items.length === 0 ? 0 : (currentPage - 1) * PER_PAGE + 1;
+  const lastShownItem = (currentPage - 1) * PER_PAGE + items.length;
 
   const activeFilters: { key: string; label: string; onRemove: () => void }[] = [];
 
@@ -308,7 +221,10 @@ export default function SearchResults({
     activeFilters.push({
       key: "price",
       label: `${faNumber(appliedPrice.min)} تا ${faNumber(appliedPrice.max)} تومان`,
-      onRemove: () => setAppliedPrice(null),
+      onRemove: () => {
+        setCurrentPage(1);
+        setAppliedPrice(null);
+      },
     });
   }
 
@@ -319,7 +235,10 @@ export default function SearchResults({
         selectedMinOrder === "1000"
           ? "حداقل سفارش تا ۱ تن"
           : `حداقل سفارش تا ${faNumber(Number(selectedMinOrder))} کیلوگرم`,
-      onRemove: () => setSelectedMinOrder("none"),
+      onRemove: () => {
+        setCurrentPage(1);
+        setSelectedMinOrder("none");
+      },
     });
   }
 
@@ -327,7 +246,10 @@ export default function SearchResults({
     activeFilters.push({
       key: "ready",
       label: "آماده ارسال",
-      onRemove: () => setOnlyReadyToShip(false),
+      onRemove: () => {
+        setCurrentPage(1);
+        setOnlyReadyToShip(false);
+      },
     });
   }
 
@@ -339,7 +261,7 @@ export default function SearchResults({
     });
   });
 
-  const hasNoResult = filteredProducts.length === 0;
+  const hasNoResult = !isLoading && !loadError && items.length === 0;
 
   return (
     <div className="min-h-screen w-full bg-[#F7F8FA]" dir="rtl">
@@ -366,9 +288,13 @@ export default function SearchResults({
           </div>
 
           <span className="text-[12px] text-[#687385]">
-            {hasNoResult
-              ? "هیچ کالایی پیدا نشد"
-              : `${faNumber(filteredProducts.length)} کالای عمده از ${faNumber(suppliersCount)} تأمین‌کننده`}
+            {loadError
+              ? "نتایج در دسترس نیست"
+              : isLoading
+                ? "در حال دریافت نتایج..."
+                : hasNoResult
+                  ? "هیچ کالایی پیدا نشد"
+                  : `${faNumber(total)} کالای عمده از ${faNumber(suppliersCount)} تأمین‌کننده`}
           </span>
         </div>
 
@@ -415,14 +341,25 @@ export default function SearchResults({
                   aria-label="مرتب‌سازی نتایج"
                   options={SORT_OPTIONS}
                   value={sortBy}
-                  onValueChange={setSortBy}
+                  onValueChange={(value) => {
+                    setCurrentPage(1);
+                    setSortBy(value);
+                  }}
                   selectSize="sm"
                   className="w-[150px]"
                 />
               </div>
             </div>
 
-            {hasNoResult ? (
+            {loadError ? (
+              <p className="rounded-[12px] border border-[#F5D0D6] bg-[#FFF5F6] px-6 py-8 text-center text-[12px] font-medium text-[#D92D43]">
+                {loadError}
+              </p>
+            ) : isLoading ? (
+              <p className="rounded-[12px] border border-[#DFE3EB] bg-white px-6 py-8 text-center text-[12px] text-[#687385]">
+                در حال دریافت کالاها...
+              </p>
+            ) : hasNoResult ? (
               <EmptyState
                 title={query ? `نتیجه‌ای برای «${query}» پیدا نشد!` : "کالایی با این مشخصات پیدا نشد!"}
                 description="عبارت دیگری را جستجو کنید یا فیلترها را بردارید."
@@ -442,7 +379,7 @@ export default function SearchResults({
               />
             ) : (
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                {filteredProducts.map((product) => (
+                {items.map((product) => (
                   <ProductCard
                     key={product.id}
                     product={product}
@@ -453,15 +390,15 @@ export default function SearchResults({
               </div>
             )}
 
-            {!hasNoResult && (
+            {!hasNoResult && !loadError && !isLoading && (
               <>
                 <div className="flex flex-col items-center justify-between gap-4 pt-4 text-[12px] text-[#687385] sm:flex-row">
                   <span>
-                    صفحه {toPersianDigits(currentPage)} از {toPersianDigits(TOTAL_PAGES)}
+                    صفحه {toPersianDigits(currentPage)} از {toPersianDigits(totalPages)}
                   </span>
 
                   <div className="flex items-center gap-1.5">
-                    {[1, 2, 3].map((page) => (
+                    {pageNumbers.map((page) => (
                       <button
                         key={page}
                         type="button"
@@ -476,23 +413,27 @@ export default function SearchResults({
                         {toPersianDigits(page)}
                       </button>
                     ))}
-                    <span className="px-1 text-[#687385]">...</span>
-                    <button
-                      type="button"
-                      onClick={() => setCurrentPage(TOTAL_PAGES)}
-                      aria-current={currentPage === TOTAL_PAGES ? "page" : undefined}
-                      className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] font-bold transition-colors ${
-                        currentPage === TOTAL_PAGES
-                          ? "bg-[#D92D43] text-white"
-                          : "border border-[#DFE3EB] bg-white text-[#1D2433] hover:border-[#D92D43]"
-                      }`}
-                    >
-                      {toPersianDigits(TOTAL_PAGES)}
-                    </button>
+                    {totalPages > pageNumbers.length && (
+                      <>
+                        <span className="px-1 text-[#687385]">...</span>
+                        <button
+                          type="button"
+                          onClick={() => setCurrentPage(totalPages)}
+                          aria-current={currentPage === totalPages ? "page" : undefined}
+                          className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] font-bold transition-colors ${
+                            currentPage === totalPages
+                              ? "bg-[#D92D43] text-white"
+                              : "border border-[#DFE3EB] bg-white text-[#1D2433] hover:border-[#D92D43]"
+                          }`}
+                        >
+                          {toPersianDigits(totalPages)}
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       onClick={() =>
-                        setCurrentPage((page) => (page < TOTAL_PAGES ? page + 1 : TOTAL_PAGES))
+                        setCurrentPage((page) => (page < totalPages ? page + 1 : totalPages))
                       }
                       className="mr-1 flex h-8 cursor-pointer items-center gap-1 rounded-[8px] border border-[#DFE3EB] bg-white px-3 font-bold text-[#D92D43] transition-colors hover:border-[#D92D43]"
                     >
@@ -502,8 +443,8 @@ export default function SearchResults({
                   </div>
 
                   <span>
-                    نمایش ۱ تا {toPersianDigits(filteredProducts.length)} از{" "}
-                    {toPersianDigits(filteredProducts.length)} کالا
+                    نمایش {toPersianDigits(firstShownItem)} تا {toPersianDigits(lastShownItem)} از{" "}
+                    {toPersianDigits(total)} کالا
                   </span>
                 </div>
 
@@ -593,7 +534,10 @@ export default function SearchResults({
                         name="min-order"
                         value={option.id}
                         checked={isSelected}
-                        onChange={() => setSelectedMinOrder(option.id)}
+                        onChange={() => {
+                          setCurrentPage(1);
+                          setSelectedMinOrder(option.id);
+                        }}
                         className="peer sr-only"
                       />
                       <span
@@ -674,7 +618,10 @@ export default function SearchResults({
             <Toggle
               id="only-ready"
               checked={onlyReadyToShip}
-              onChange={setOnlyReadyToShip}
+              onChange={(value) => {
+                setCurrentPage(1);
+                setOnlyReadyToShip(value);
+              }}
               label="فقط آماده ارسال"
               description="موجودی تأییدشده در انبار تأمین‌کننده"
             />

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Modal from "@/components/ui/Modal";
 import Logo from "@/components/ui/Logo";
 import AuthForm, { type AuthRole } from "@/components/auth/AuthForm";
+import type { AccountRole } from "@/lib/api";
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -15,7 +16,8 @@ interface AuthModalProps {
 export default function AuthModal({ isOpen, onClose, defaultRole = "buyer" }: AuthModalProps) {
   const router = useRouter();
 
-  const handleSuccess = (role: AuthRole) => {
+  // نقش از پاسخ API خوانده می‌شود (تب تأمین‌کننده با نقش seller برمی‌گردد)
+  const handleSuccess = (role: AccountRole) => {
     onClose();
     router.push(role === "buyer" ? "/buyer/dashboard" : "/seller/dashboard");
   };

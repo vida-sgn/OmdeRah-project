@@ -3,9 +3,10 @@
 
 import { useRouter } from "next/navigation";
 import { BarChart3, MessageSquare, ShieldCheck } from "lucide-react";
-import AuthForm, { type AuthRole } from "@/components/auth/AuthForm";
+import AuthForm from "@/components/auth/AuthForm";
 import Logo from "@/components/ui/Logo";
 import Button from "@/components/ui/Button";
+import type { AccountRole } from "@/lib/api";
 import { site } from "@/lib/site";
 
 const BENEFITS = [
@@ -29,7 +30,8 @@ const BENEFITS = [
 export default function LoginPage() {
   const router = useRouter();
 
-  const handleSuccess = (role: AuthRole) => {
+  // نقش از پاسخ API خوانده می‌شود (تب تأمین‌کننده با نقش seller برمی‌گردد)
+  const handleSuccess = (role: AccountRole) => {
     router.push(role === "buyer" ? "/buyer/dashboard" : "/seller/dashboard");
   };
 

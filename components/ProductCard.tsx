@@ -7,6 +7,10 @@ import { Bookmark, Star } from "lucide-react";
 import Badge, { type BadgeVariant } from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 
+/** تصویر نمونه برای کالاهای بدون تصویر (مثل کالای تازه منتشرشده فروشنده) */
+const FALLBACK_IMAGE =
+  "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=600&q=80";
+
 export type ProductCardData = {
   id: number | string;
   title: string;
@@ -41,7 +45,7 @@ export default function ProductCard({ product, saved = false, onToggleSaved }: P
     <article className="group flex flex-col overflow-hidden rounded-[12px] border border-[#DFE3EB] bg-white transition-all hover:border-[#D92D43]/40 hover:shadow-md">
       <div className="relative h-[172px] overflow-hidden bg-[#F2F4F7]">
         <Image
-          src={product.image}
+          src={product.image || FALLBACK_IMAGE}
           alt={product.title}
           fill
           sizes="(min-width: 1280px) 300px, (min-width: 640px) 45vw, 92vw"

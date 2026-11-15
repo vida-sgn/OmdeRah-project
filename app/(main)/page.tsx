@@ -1,7 +1,7 @@
 // app/(main)/page.tsx
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
@@ -28,12 +28,21 @@ import {
   PackageOpen,
   ArrowLeft,
 } from "lucide-react";
-import Badge, { type BadgeVariant } from "@/components/ui/Badge";
+import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Chip from "@/components/ui/Chip";
 import ProductCard, { type ProductCardData } from "@/components/ProductCard";
 import SectionHeader from "@/components/SectionHeader";
+import {
+  apiErrorMessage,
+  badgeVariantOf,
+  getJSON,
+  type ApiCategory,
+  type ApiProduct,
+  type ListEnvelope,
+} from "@/lib/api";
+import { faNumber } from "@/lib/format";
 
 type Category = {
   title: string;
@@ -66,73 +75,45 @@ type BuyRequest = {
   icon: React.ComponentType<{ className?: string }>;
 };
 
-const CATEGORIES: Category[] = [
-  { title: "کشاورزی و غذایی", count: "۲۳,۰۰۰ کالا", icon: Wheat },
-  { title: "کالای الکترونیک", count: "۱۸,۵۰۰ کالا", icon: Laptop },
-  { title: "مواد اولیه", count: "۱۲,۴۰۰ کالا", icon: Package },
-  { title: "ماشین‌آلات صنعتی", count: "۵,۱۰۰ کالا", icon: Factory },
-  { title: "ساختمان و مصالح", count: "۷,۸۰۰ کالا", icon: Building2 },
-  { title: "بسته‌بندی", count: "۴,۶۰۰ کالا", icon: Box },
-  { title: "پوشاک و نساجی", count: "۹,۲۰۰ کالا", icon: Shirt },
-  { title: "سایر دسته‌ها", count: "۴,۳۰۰ کالا", icon: LayoutGrid },
-];
+/** آیکون هر دسته بر اساس slug بک‌اند؛ دسته ناشناخته آیکون شبکه می‌گیرد */
+const CATEGORY_ICONS: Record<string, Category["icon"]> = {
+  "agriculture-food": Wheat,
+  electronics: Laptop,
+  "raw-materials": Package,
+  "industrial-machinery": Factory,
+  "construction-building": Building2,
+  packaging: Box,
+  "apparel-textile": Shirt,
+  other: LayoutGrid,
+};
+
+const CATEGORY_FALLBACK_ICON = LayoutGrid;
+
+/** دسته‌بندی API → کارت صفحه اصلی؛ تعداد کالا با ارقام فارسی نمایش داده می‌شود */
+const toCategoryCard = (category: ApiCategory): Category => ({
+  title: category.title,
+  count: `${faNumber(category.product_count)} کالا`,
+  icon: CATEGORY_ICONS[category.slug] ?? CATEGORY_FALLBACK_ICON,
+});
 
 const POPULAR_TAGS = ["برنج ایرانی", "پسته صادراتی", "لپ‌تاپ عمده", "گرانول پلی‌اتیلن"];
 
-const PRODUCTS: (ProductCardData & { badgeVariant: BadgeVariant })[] = [
-  {
-    id: 1,
-    title: "برنج طارم هاشمی درجه یک",
-    supplier: "شالیکوبی خوشه طلایی · مازندران",
-    minOrder: "۵۰۰ کیلوگرم",
-    price: "۱۲۸,۰۰۰",
-    pricePrefix: "از",
-    unit: "تومان / کیلوگرم",
-    badge: "پرفروش",
-    badgeVariant: "warning",
-    image:
-      "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=600&q=80",
-  },
-  {
-    id: 2,
-    title: "پسته اکبری صادراتی",
-    supplier: "خشکبار سبز کرمان · کرمان",
-    minOrder: "۱۰۰ کیلوگرم",
-    price: "۸۴۰,۰۰۰",
-    pricePrefix: "از",
-    unit: "تومان / کیلوگرم",
-    badge: "کیفیت صادراتی",
-    badgeVariant: "success",
-    image:
-      "https://images.unsplash.com/photo-1615485290382-441e4d049cb5?auto=format&fit=crop&w=600&q=80",
-  },
-  {
-    id: 3,
-    title: "لپ‌تاپ لنوو ThinkBook 15",
-    supplier: "تجارت دیجیتال آریا · تهران",
-    minOrder: "۱۰ دستگاه",
-    price: "۳۲,۵۰۰,۰۰۰",
-    pricePrefix: "از",
-    unit: "تومان / دستگاه",
-    badge: "قیمت همکاری",
-    badgeVariant: "info",
-    image:
-      "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=600&q=80",
-  },
-  {
-    id: 4,
-    title: "گرانول پلی‌اتیلن بادی HDPE",
-    supplier: "پترو پلیمر پارس · تهران",
-    minOrder: "۱ تن",
-    price: "۶۸,۰۰۰",
-    pricePrefix: "از",
-    unit: "تومان / کیلوگرم",
-    badge: "آماده ارسال",
-    badgeVariant: "success",
-    image:
-      "https://images.unsplash.com/photo-1587293852726-70cdb56c2866?auto=format&fit=crop&w=600&q=80",
-  },
-];
+/** کالای API → داده کارت؛ قیمت و حداقل سفارش متن آماده بک‌اند هستند */
+const toProductCard = (product: ApiProduct): ProductCardData => ({
+  id: product.id,
+  title: product.title,
+  supplier: product.supplier_location
+    ? `${product.supplier_name} · ${product.supplier_location}`
+    : product.supplier_name,
+  minOrder: product.min_order_label,
+  price: faNumber(product.price_from),
+  pricePrefix: "از",
+  unit: product.unit,
+  badge: product.badge || undefined,
+  badgeVariant: badgeVariantOf(product.badge_variant),
+  image: product.image_url,
+  href: `/product?id=${product.id}`,
+});
 
 const SUPPLIERS: Supplier[] = [
   {
@@ -247,6 +228,60 @@ export default function HomePage() {
   const [activeTag, setActiveTag] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [savedProductIds, setSavedProductIds] = useState<Array<string | number>>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [isLoadingCategories, setIsLoadingCategories] = useState(true);
+  const [categoriesError, setCategoriesError] = useState("");
+  const [products, setProducts] = useState<ProductCardData[]>([]);
+  const [isLoadingProducts, setIsLoadingProducts] = useState(true);
+  const [productsError, setProductsError] = useState("");
+
+  // دسته‌بندی‌ها از API خوانده می‌شوند؛ خطا فقط پیام نشان می‌دهد و صفحه نمی‌شکند
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadCategories = async () => {
+      try {
+        const data = await getJSON<ApiCategory[]>("/api/categories");
+        if (cancelled) return;
+        setCategories(data.map(toCategoryCard));
+        setCategoriesError("");
+      } catch (error) {
+        if (!cancelled) setCategoriesError(apiErrorMessage(error));
+      } finally {
+        if (!cancelled) setIsLoadingCategories(false);
+      }
+    };
+
+    void loadCategories();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // پیشنهادهای منتخب: صفحه اول لیست کالاها
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadProducts = async () => {
+      try {
+        const data = await getJSON<ListEnvelope<ApiProduct>>("/api/products?page=1&per_page=4");
+        if (cancelled) return;
+        setProducts(data.items.map(toProductCard));
+        setProductsError("");
+      } catch (error) {
+        if (!cancelled) setProductsError(apiErrorMessage(error));
+      } finally {
+        if (!cancelled) setIsLoadingProducts(false);
+      }
+    };
+
+    void loadProducts();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const toggleSaveProduct = (id: string | number) => {
     setSavedProductIds((previous) =>
@@ -357,48 +392,58 @@ export default function HomePage() {
               linkLabel="همه دسته‌بندی‌ها"
             />
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
-              {CATEGORIES.map((category, index) => {
-                const Icon = category.icon;
-                const isActive = activeCategoryIdx === index;
+            {isLoadingCategories ? (
+              <p className="rounded-[12px] border border-[#DFE3EB] bg-white px-6 py-8 text-center text-[12px] text-[#687385]">
+                در حال دریافت دسته‌بندی‌ها...
+              </p>
+            ) : categoriesError ? (
+              <p className="rounded-[12px] border border-[#F5D0D6] bg-[#FFF5F6] px-6 py-8 text-center text-[12px] font-medium text-[#D92D43]">
+                {categoriesError}
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+                {categories.map((category, index) => {
+                  const Icon = category.icon;
+                  const isActive = activeCategoryIdx === index;
 
-                return (
-                  <Card
-                    key={category.title}
-                    as="article"
-                    padding="sm"
-                    interactive
-                    role="button"
-                    tabIndex={0}
-                    aria-pressed={isActive}
-                    onClick={() => setActiveCategoryIdx(index)}
-                    onKeyDown={(event: React.KeyboardEvent) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        setActiveCategoryIdx(index);
-                      }
-                    }}
-                    className={`flex cursor-pointer flex-col items-center justify-center gap-2 text-center ${
-                      isActive ? "border-[#D92D43] bg-[#FFF5F6] shadow-2xs" : ""
-                    }`}
-                  >
-                    <span
-                      className={`flex h-9 w-9 items-center justify-center rounded-[8px] transition-colors ${
-                        isActive ? "bg-[#FFE4E8]" : "bg-[#F7F8FA]"
+                  return (
+                    <Card
+                      key={category.title}
+                      as="article"
+                      padding="sm"
+                      interactive
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={isActive}
+                      onClick={() => setActiveCategoryIdx(index)}
+                      onKeyDown={(event: React.KeyboardEvent) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          setActiveCategoryIdx(index);
+                        }
+                      }}
+                      className={`flex cursor-pointer flex-col items-center justify-center gap-2 text-center ${
+                        isActive ? "border-[#D92D43] bg-[#FFF5F6] shadow-2xs" : ""
                       }`}
                     >
-                      <Icon
-                        className={`h-5 w-5 ${isActive ? "text-[#D92D43]" : "text-[#687385]"}`}
-                      />
-                    </span>
-                    <span className="mt-1 text-[12px] font-bold text-[#1D2433]">
-                      {category.title}
-                    </span>
-                    <span className="text-[11px] text-[#687385]">{category.count}</span>
-                  </Card>
-                );
-              })}
-            </div>
+                      <span
+                        className={`flex h-9 w-9 items-center justify-center rounded-[8px] transition-colors ${
+                          isActive ? "bg-[#FFE4E8]" : "bg-[#F7F8FA]"
+                        }`}
+                      >
+                        <Icon
+                          className={`h-5 w-5 ${isActive ? "text-[#D92D43]" : "text-[#687385]"}`}
+                        />
+                      </span>
+                      <span className="mt-1 text-[12px] font-bold text-[#1D2433]">
+                        {category.title}
+                      </span>
+                      <span className="text-[11px] text-[#687385]">{category.count}</span>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           {/* ================= ۳. پیشنهادهای منتخب ================= */}
@@ -410,16 +455,26 @@ export default function HomePage() {
               linkLabel="مشاهده همه کالاها"
             />
 
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {PRODUCTS.map((product) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  saved={savedProductIds.includes(product.id)}
-                  onToggleSaved={toggleSaveProduct}
-                />
-              ))}
-            </div>
+            {isLoadingProducts ? (
+              <p className="rounded-[12px] border border-[#DFE3EB] bg-white px-6 py-8 text-center text-[12px] text-[#687385]">
+                در حال دریافت کالاها...
+              </p>
+            ) : productsError ? (
+              <p className="rounded-[12px] border border-[#F5D0D6] bg-[#FFF5F6] px-6 py-8 text-center text-[12px] font-medium text-[#D92D43]">
+                {productsError}
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                {products.map((product) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    saved={savedProductIds.includes(product.id)}
+                    onToggleSaved={toggleSaveProduct}
+                  />
+                ))}
+              </div>
+            )}
           </section>
 
           {/* ================= ۴. تأمین‌کنندگان معتبر ================= */}
