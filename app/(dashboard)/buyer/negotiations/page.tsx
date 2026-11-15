@@ -16,7 +16,7 @@ import {
   type ApiNegotiation,
   type ListEnvelope,
 } from "@/lib/api";
-import { faNumber, faRelativeTime } from "@/lib/format";
+import { faNumber, faRelativeTime, toPersianDigits } from "@/lib/format";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -61,6 +61,25 @@ export default function BuyerNegotiationsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [selectedInvoiceItem, setSelectedInvoiceItem] = useState<NegotiationItem | null>(null);
+  // شمار مذاکرات فعال براي عنوان تب؛ null یعنی هنوز خوانده نشده است
+  const [activeTotal, setActiveTotal] = useState<number | null>(null);
+
+  // تعداد تب فعال جداگانه خوانده می‌شود تا با فیلتر جستجو یا تب آرشیو جابه‌جا نشود
+  useEffect(() => {
+    let cancelled = false;
+
+    authFetch<ListEnvelope<ApiNegotiation>>("/api/buyer/negotiations?tab=active&per_page=1")
+      .then((data) => {
+        if (!cancelled) setActiveTotal(data.total);
+      })
+      .catch(() => {
+        if (!cancelled) setActiveTotal(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // تب و جستجو مستقیم به ?tab= و ?q= همان مسیر می‌روند؛ تایپ با یک تأخیر کوتاه جستجو می‌شود
   useEffect(() => {
@@ -104,7 +123,13 @@ export default function BuyerNegotiationsPage() {
             variant="pill"
             ariaLabel="دسته‌بندی مذاکرات"
             items={[
-              { id: "active", label: "مذاکرات فعال (۳)" },
+              {
+                id: "active",
+                label:
+                  activeTotal === null
+                    ? "مذاکرات فعال"
+                    : `مذاکرات فعال (${toPersianDigits(activeTotal)})`,
+              },
               { id: "archived", label: "آرشیو توافق‌ها" },
             ]}
             value={activeTab}

@@ -275,7 +275,7 @@ export default function ChatPage() {
           <Button
             variant="outline-brand"
             size="sm"
-            href="/product"
+            href={thread?.product_id ? `/product?id=${thread.product_id}` : "/product"}
             className="self-start bg-[#FAFBFD] sm:self-auto"
           >
             بازگشت به کالا

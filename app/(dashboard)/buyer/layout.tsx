@@ -4,6 +4,7 @@
 import { usePathname } from "next/navigation";
 import DashboardSidebar, { type SidebarItem } from "@/components/dashboard/DashboardSidebar";
 import Button from "@/components/ui/Button";
+import { site } from "@/lib/site";
 import { Bookmark, ClipboardList, FileText, LayoutGrid, MessageSquare, Package, ShieldCheck } from "lucide-react";
 
 const NAV_ITEMS: SidebarItem[] = [
@@ -33,7 +34,7 @@ export default function BuyerDashboardLayout({ children }: { children: React.Rea
         supportTitle="در مسیر خرید همراه شماییم"
         supportText="برای اعتبار و پیگیری سفارش از پشتیبانی راهنمایی بگیرید."
         supportAction={
-          <Button variant="outline-brand" size="xs" fullWidth>
+          <Button variant="outline-brand" size="xs" fullWidth href={site.phoneHref}>
             تماس با پشتیبانی
           </Button>
         }

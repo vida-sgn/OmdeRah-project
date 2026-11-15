@@ -41,6 +41,7 @@ import {
   type ApiBuyRequest,
   type ApiCategory,
   type ApiProduct,
+  type ApiSupplier,
   type ListEnvelope,
 } from "@/lib/api";
 import { faNumber, faRelativeTime, toPersianDigits } from "@/lib/format";
@@ -118,44 +119,30 @@ const toProductCard = (product: ApiProduct): ProductCardData => ({
   href: `/product?id=${product.id}`,
 });
 
-const SUPPLIERS: Supplier[] = [
-  {
-    id: 1,
-    name: "خشکبار سبز کرمان",
-    description: "پسته، مغزها و خشکبار صادراتی · کرمان",
-    responseTime: "پاسخ‌گویی معمولاً در کمتر از ۲ ساعت",
-    experience: "۹ سال سابقه فعالیت",
-    productsCount: "۶۴ کالا",
-    rating: "۴.۸",
-    image:
-      "https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=600&q=80",
-    categoryIcon: Sprout,
-  },
-  {
-    id: 2,
-    name: "تجارت دیجیتال آریا",
-    description: "تأمین عمده لپ‌تاپ و تجهیزات دیجیتال · تهران",
-    responseTime: "پاسخ‌گویی معمولاً در کمتر از ۳ ساعت",
-    experience: "۵ سال سابقه فعالیت",
-    productsCount: "۱۲۰ کالا",
-    rating: "۴.۹",
-    image:
-      "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=600&q=80",
-    categoryIcon: Laptop,
-  },
-  {
-    id: 3,
-    name: "پترو پلیمر پارس",
-    description: "مواد اولیه و گرانول‌های پلیمری · تهران",
-    responseTime: "پاسخ‌گویی معمولاً در کمتر از ۴ ساعت",
-    experience: "۷ سال سابقه فعالیت",
-    productsCount: "۸۶ کالا",
-    rating: "۴.۸",
-    image:
-      "https://images.unsplash.com/photo-1513828583688-c52646db42da?auto=format&fit=crop&w=600&q=80",
-    categoryIcon: Layers,
-  },
-];
+/**
+ * آیکون هر تأمین‌کننده بر اساس شناسه؛ GET /api/suppliers فیلد آیکون ندارد،
+ * پس این نگاشت سمت کلاینت می‌ماند و تأمین‌کننده ناشناخته آیکون بسته می‌گیرد.
+ */
+const SUPPLIER_ICONS: Record<number, Supplier["categoryIcon"]> = {
+  1: Sprout,
+  2: Laptop,
+  3: Layers,
+};
+
+const SUPPLIER_FALLBACK_ICON = Package;
+
+/** تأمین‌کننده API → کارت صفحه اصلی؛ تعداد کالا و امتیاز با ارقام فارسی */
+const toSupplierCard = (supplier: ApiSupplier): Supplier => ({
+  id: supplier.id,
+  name: supplier.name,
+  description: supplier.description,
+  responseTime: supplier.response_time,
+  experience: supplier.experience,
+  productsCount: `${faNumber(supplier.products_count)} کالا`,
+  rating: toPersianDigits(supplier.rating.toFixed(1)),
+  image: supplier.image_url,
+  categoryIcon: SUPPLIER_ICONS[supplier.id] ?? SUPPLIER_FALLBACK_ICON,
+});
 
 /** آیکون کارت درخواست خرید؛ دسته رکوردهای API برچسب فارسی است، پس با کلمه کلیدی تطبیق می‌شود */
 const BUY_REQUEST_ICONS: { keyword: string; icon: BuyRequestIcon }[] = [
@@ -229,6 +216,9 @@ export default function HomePage() {
   const [buyRequests, setBuyRequests] = useState<BuyRequest[]>([]);
   const [isLoadingBuyRequests, setIsLoadingBuyRequests] = useState(true);
   const [buyRequestsError, setBuyRequestsError] = useState("");
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [isLoadingSuppliers, setIsLoadingSuppliers] = useState(true);
+  const [suppliersError, setSuppliersError] = useState("");
 
   // دسته‌بندی‌ها از API خوانده می‌شوند؛ خطا فقط پیام نشان می‌دهد و صفحه نمی‌شکند
   useEffect(() => {
@@ -296,6 +286,30 @@ export default function HomePage() {
     };
 
     void loadBuyRequests();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // تأمین‌کنندگان معتبر از API؛ آیکون هر کارت از نگاشت کلاینتی می‌آید
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadSuppliers = async () => {
+      try {
+        const data = await getJSON<ListEnvelope<ApiSupplier>>("/api/suppliers");
+        if (cancelled) return;
+        setSuppliers(data.items.map(toSupplierCard));
+        setSuppliersError("");
+      } catch (error) {
+        if (!cancelled) setSuppliersError(apiErrorMessage(error));
+      } finally {
+        if (!cancelled) setIsLoadingSuppliers(false);
+      }
+    };
+
+    void loadSuppliers();
 
     return () => {
       cancelled = true;
@@ -506,11 +520,24 @@ export default function HomePage() {
             />
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-              {SUPPLIERS.map((supplier) => {
-                const CategoryIcon = supplier.categoryIcon;
+              {isLoadingSuppliers ? (
+                <p className="rounded-[12px] border border-[#DFE3EB] bg-white px-6 py-8 text-center text-[12px] text-[#687385] md:col-span-3">
+                  در حال دریافت تأمین‌کنندگان...
+                </p>
+              ) : suppliersError ? (
+                <p className="rounded-[12px] border border-[#F5D0D6] bg-[#FFF5F6] px-6 py-8 text-center text-[12px] font-medium text-[#D92D43] md:col-span-3">
+                  {suppliersError}
+                </p>
+              ) : suppliers.length === 0 ? (
+                <p className="rounded-[12px] border border-[#DFE3EB] bg-white px-6 py-8 text-center text-[12px] text-[#687385] md:col-span-3">
+                  تأمین‌کننده‌ای برای نمایش وجود ندارد.
+                </p>
+              ) : (
+                suppliers.map((supplier) => {
+                  const CategoryIcon = supplier.categoryIcon;
 
-                return (
-                  <Card
+                  return (
+                    <Card
                     key={supplier.id}
                     as="article"
                     padding="none"
@@ -576,9 +603,10 @@ export default function HomePage() {
                         </Button>
                       </div>
                     </div>
-                  </Card>
-                );
-              })}
+                    </Card>
+                  );
+                })
+              )}
             </div>
           </section>
 

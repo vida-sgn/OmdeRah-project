@@ -20,6 +20,7 @@ import {
   buyerErrorMessage,
   type ApiBuyRequest,
   type ApiBuyRequestInput,
+  type ApiNegotiation,
   type ApiOrder,
   type ApiOrderStatus,
   type ListEnvelope,
@@ -84,6 +85,8 @@ export default function BuyerDashboardPage() {
   const [requestError, setRequestError] = useState("");
   const [requestPublishedToast, setRequestPublishedToast] = useState(false);
   const [creditModalOpen, setCreditModalOpen] = useState(false);
+  // شمار مذاکرات در جریان از مسیر مذاکرات خوانده می‌شود؛ null یعنی دریافت نشد
+  const [openNegotiationsCount, setOpenNegotiationsCount] = useState<number | null>(null);
 
   const remainingCredit = CREDIT_LIMIT - CREDIT_USED;
   const usedPercent = Math.round((CREDIT_USED / CREDIT_LIMIT) * 100);
@@ -144,6 +147,29 @@ export default function BuyerDashboardPage() {
       cancelled = true;
     };
   }, [requestsVersion]);
+
+  // شمار مذاکرات فعال همان تب فعال صفحه مذاکرات است؛ فقط تعداد لازم است
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadOpenNegotiations = async () => {
+      try {
+        const data = await authFetch<ListEnvelope<ApiNegotiation>>(
+          "/api/buyer/negotiations?tab=active&per_page=1"
+        );
+        if (!cancelled) setOpenNegotiationsCount(data.total);
+      } catch {
+        // خطای این شمار فقط «—» نشان می‌دهد و بقیه داشبورد را نمی‌شکند
+        if (!cancelled) setOpenNegotiationsCount(null);
+      }
+    };
+
+    void loadOpenNegotiations();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const showAllOrders = () => {
     setStatusFilter("");
@@ -294,7 +320,7 @@ export default function BuyerDashboardPage() {
           highlight
           icon={<Sparkles className="h-4 w-4" />}
           label="مذاکرات هوش مصنوعی در جریان"
-          value="۳"
+          value={openNegotiationsCount === null ? "—" : toPersianDigits(openNegotiationsCount)}
           footnote="در حال بررسی قیمت و شرایط تأمین"
           actionLabel="مشاهده وضعیت مذاکرات"
           actionHref="/buyer/negotiations"

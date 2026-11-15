@@ -45,6 +45,20 @@ export type ApiProduct = {
   created_by: number | null;
 };
 
+/** یک تأمین‌کننده؛ GET /api/suppliers و GET /api/suppliers/{id} */
+export type ApiSupplier = {
+  id: number;
+  name: string;
+  description: string;
+  response_time: string;
+  experience: string;
+  products_count: number;
+  rating: number;
+  image_url: string;
+  province: string;
+  city: string;
+};
+
 /** نقش حساب؛ «supplier» فقط نام تب فرم ورود است و API همیشه seller برمی‌گرداند */
 export type AccountRole = "buyer" | "seller";
 

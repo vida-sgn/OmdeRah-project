@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import DashboardSidebar, { type SidebarItem } from "@/components/dashboard/DashboardSidebar";
+import { site } from "@/lib/site";
 import { BarChart2, Bot, Box, ClipboardList, CreditCard, FileText, LayoutGrid } from "lucide-react";
 
 const NAV_ITEMS: SidebarItem[] = [
@@ -32,12 +33,12 @@ export default function SellerDashboardLayout({ children }: { children: React.Re
         supportTitle="همراه رشد کسب‌وکار شما"
         supportText="پشتیبانی فروشندگان، شنبه تا پنج‌شنبه، ساعت ۹ تا ۱۸"
         supportAction={
-          <button
-            type="button"
-            className="h-[34px] w-full cursor-pointer rounded-[8px] border border-white/15 bg-white/10 text-[11px] font-bold text-white transition-colors hover:bg-white/15"
+          <a
+            href={site.phoneHref}
+            className="flex h-[34px] w-full items-center justify-center rounded-[8px] border border-white/15 bg-white/10 text-[11px] font-bold text-white transition-colors hover:bg-white/15"
           >
             تماس با پشتیبانی
-          </button>
+          </a>
         }
       />
 
