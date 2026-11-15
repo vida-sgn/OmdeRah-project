@@ -17,14 +17,17 @@ import { site } from "@/lib/site";
 import {
   authFetch,
   buyerErrorMessage,
+  type ApiBuyerOrderInput,
   type ApiNegotiation,
   type ApiNegotiationDetail,
   type ApiNegotiationInvoice,
   type ApiNegotiationMessage,
   type ApiNegotiationProposal,
+  type ApiOrder,
   type ListEnvelope,
 } from "@/lib/api";
-import { faClock, faNumber, onlyDigits } from "@/lib/format";
+import { ORDER_STATUS_LABELS, ORDER_STATUS_VARIANTS } from "@/lib/orders";
+import { faClock, faNumber, onlyDigits, toPersianDigits } from "@/lib/format";
 
 const QUICK_REPLIES = [
   { label: "برآورد هزینه حمل", text: "لطفاً هزینه دقیق حمل تا تهران را برآورد کنید." },
@@ -86,6 +89,7 @@ export default function ChatPage() {
   const [proposalPrice, setProposalPrice] = useState("");
   const [isSendingProposal, setIsSendingProposal] = useState(false);
   const [acceptingProposalId, setAcceptingProposalId] = useState<number | null>(null);
+  const [isCreatingOrder, setIsCreatingOrder] = useState(false);
   const [actionError, setActionError] = useState("");
   const [toastMessage, setToastMessage] = useState("");
 
@@ -210,6 +214,25 @@ export default function ChatPage() {
       setActionError(buyerErrorMessage(error, "پذیرش پیشنهاد ممکن نشد؛ دوباره تلاش کنید."));
     } finally {
       setAcceptingProposalId(null);
+    }
+  };
+
+  // ثبت سفارش از پرونده توافق‌شده؛ شماره سفارش را بک‌اند در ادامه سری seed می‌سازد
+  const handleCreateOrder = async () => {
+    if (!thread || thread.order || isCreatingOrder) return;
+
+    setIsCreatingOrder(true);
+    setActionError("");
+
+    try {
+      const body: ApiBuyerOrderInput = { negotiation_id: thread.id };
+      const order = await authFetch<ApiOrder>("/api/buyer/orders", { method: "POST", body });
+      setThread((current) => (current ? { ...current, order } : current));
+      showToast(`سفارش ${toPersianDigits(order.order_number)} ثبت شد؛ آن را در داشبورد خریدار پیگیری کنید.`);
+    } catch (error) {
+      setActionError(buyerErrorMessage(error, "ثبت سفارش ممکن نشد؛ دوباره تلاش کنید."));
+    } finally {
+      setIsCreatingOrder(false);
     }
   };
 
@@ -643,6 +666,42 @@ export default function ChatPage() {
               >
                 صدور پیش‌فاکتور رسمی
               </Button>
+
+              {/* توافق‌شده: تا سفارش ثبت نشده دکمه «ثبت سفارش»، بعد از آن شماره و مرحله */}
+              {thread?.status === "agreed" &&
+                (thread.order ? (
+                  <div className="space-y-2 rounded-[8px] border border-[#DFE3EB] bg-[#F7F8FA] p-3 text-right">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-[#687385]">سفارش ثبت‌شده</span>
+                      <Badge variant={ORDER_STATUS_VARIANTS[thread.order.status]} size="sm">
+                        {ORDER_STATUS_LABELS[thread.order.status]}
+                      </Badge>
+                    </div>
+                    <div className="font-mono text-[13px] font-bold text-[#1D2433]">
+                      {toPersianDigits(thread.order.order_number)}
+                    </div>
+                    <Button
+                      variant="outline-brand"
+                      size="sm"
+                      fullWidth
+                      href="/buyer/dashboard"
+                      leftIcon={<ArrowLeft className="h-3.5 w-3.5" />}
+                    >
+                      پیگیری در داشبورد خریدار
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    variant="success"
+                    size="lg"
+                    fullWidth
+                    isLoading={isCreatingOrder}
+                    loadingText="در حال ثبت سفارش..."
+                    onClick={() => void handleCreateOrder()}
+                  >
+                    ثبت سفارش
+                  </Button>
+                ))}
             </div>
           </Card>
         </div>

@@ -12,19 +12,26 @@ import Input from "@/components/ui/Input";
 import Modal, { ModalBody, ModalFooter, ModalHeader } from "@/components/ui/Modal";
 import ProgressBar from "@/components/ui/ProgressBar";
 import Toast from "@/components/ui/Toast";
-import { faNumber, faRelativeTime, onlyDigits, toEnglishDigits, toPersianDigits } from "@/lib/format";
+import { faDate, faNumber, faRelativeTime, onlyDigits, toEnglishDigits, toPersianDigits } from "@/lib/format";
 import {
   ApiError,
   apiErrorFields,
   authFetch,
   sellerErrorMessage,
   type ApiNegotiation,
+  type ApiOrder,
   type ApiProduct,
   type ApiSellerChartPoint,
   type ApiSellerDashboard,
   type ApiSellerProductInput,
   type ListEnvelope,
 } from "@/lib/api";
+import {
+  NEXT_ORDER_LABELS,
+  ORDER_STATUS_LABELS,
+  ORDER_STATUS_VARIANTS,
+  nextOrderStatus,
+} from "@/lib/orders";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -145,6 +152,14 @@ export default function SellerDashboardPage() {
   const [isLoadingNegotiations, setIsLoadingNegotiations] = useState(true);
   const [negotiationsError, setNegotiationsError] = useState("");
 
+  // سفارش‌های همین فروشگاه؛ بک‌اند آن‌ها را با نام حقوقی پرونده تأمین‌کننده تطبیق می‌دهد
+  const [orders, setOrders] = useState<ApiOrder[]>([]);
+  const [ordersTotal, setOrdersTotal] = useState(0);
+  const [isLoadingOrders, setIsLoadingOrders] = useState(true);
+  const [ordersError, setOrdersError] = useState("");
+  const [advancingOrderId, setAdvancingOrderId] = useState<number | null>(null);
+  const [orderToast, setOrderToast] = useState("");
+
   // مودال افزودن کالای عمده
   const [productName, setProductName] = useState("");
   const [productMinOrder, setProductMinOrder] = useState("");
@@ -214,6 +229,61 @@ export default function SellerDashboardPage() {
   const stats = dashboard?.stats ?? [];
   const funnel = dashboard?.funnel ?? [];
   const botRows = useMemo(() => negotiations.map(botRowOf), [negotiations]);
+
+  // سفارش‌های فروشنده؛ نام حقوقی پرونده در بک‌اند با supplier_name سفارش‌ها تطبیق داده می‌شود
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadOrders = async () => {
+      try {
+        const data = await authFetch<ListEnvelope<ApiOrder>>("/api/seller/orders");
+        if (cancelled) return;
+        setOrders(data.items);
+        setOrdersTotal(data.total);
+        setOrdersError("");
+      } catch (error) {
+        if (cancelled) return;
+        setOrders([]);
+        setOrdersTotal(0);
+        setOrdersError(sellerErrorMessage(error, "دریافت سفارش‌های فروشگاه ممکن نشد."));
+      } finally {
+        if (!cancelled) setIsLoadingOrders(false);
+      }
+    };
+
+    void loadOrders();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // انتقال سفارش به مرحله بعد؛ بک‌اند فقط یک پله جلو را می‌پذیرد
+  const handleAdvanceOrder = async (order: ApiOrder) => {
+    const next = nextOrderStatus(order.status);
+    if (!next || advancingOrderId !== null) return;
+
+    setAdvancingOrderId(order.id);
+    setOrdersError("");
+
+    try {
+      const updated = await authFetch<ApiOrder>(`/api/seller/orders/${order.id}`, {
+        method: "PATCH",
+        body: { status: next },
+      });
+      setOrders((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item))
+      );
+      setOrderToast(
+        `سفارش ${toPersianDigits(updated.order_number)} به «${ORDER_STATUS_LABELS[updated.status]}» منتقل شد.`
+      );
+      window.setTimeout(() => setOrderToast(""), 3500);
+    } catch (error) {
+      setOrdersError(sellerErrorMessage(error, "تغییر مرحله سفارش ممکن نشد؛ دوباره تلاش کنید."));
+    } finally {
+      setAdvancingOrderId(null);
+    }
+  };
 
   // برچسب روز API فارسی است، پس برای تطبیق با hover به رقم لاتین تبدیل می‌شود
   const chartPoints = useMemo<ChartPoint[]>(() => {
@@ -326,6 +396,9 @@ export default function SellerDashboardPage() {
       <Toast show={reportToast}>گزارش عملکرد فروش (۱ تا ۱۳ مهر ۱۴۰۵) آماده دانلود شد.</Toast>
       <Toast show={Boolean(productToast)} tone="success">
         {productToast}
+      </Toast>
+      <Toast show={Boolean(orderToast)} tone="success">
+        {orderToast}
       </Toast>
 
       <Modal
@@ -752,9 +825,123 @@ export default function SellerDashboardPage() {
         </div>
       </Card>
 
+      {/* جدول سفارش‌های توافق‌شده فروشگاه */}
+      <Card padding="none" className="overflow-hidden">
+        <div className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center">
+          <div className="space-y-1 text-right">
+            <div className="flex flex-wrap items-center gap-2">
+              <Truck className="h-4 w-4 text-[#D92D43]" />
+              <h2 className="text-[15px] font-bold text-[#1D2433]">سفارش‌های در جریان فروشگاه</h2>
+              <span className="text-[11px] font-bold text-[#169B62]">
+                ● {toPersianDigits(ordersTotal)} سفارش
+              </span>
+            </div>
+            <p className="text-[11px] text-[#687385]">
+              سفارش‌های ثبت‌شده از پرونده‌های توافق‌شده؛ هر سفارش فقط یک مرحله به جلو می‌رود.
+            </p>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto thin-scrollbar">
+          <div className="min-w-[900px]">
+            <div className="grid grid-cols-12 items-center border-y border-[#DFE3EB] bg-[#F7F8FA] px-5 py-2.5 text-[11px] font-medium text-[#687385]">
+              <div className="col-span-2 text-right">شناسه سفارش</div>
+              <div className="col-span-3 text-right">کالا</div>
+              <div className="col-span-2 text-center">مقدار</div>
+              <div className="col-span-1 text-center">قیمت کل</div>
+              <div className="col-span-2 text-center">مرحله تحویل</div>
+              <div className="col-span-2 text-left">اقدام</div>
+            </div>
+
+            <div className="divide-y divide-[#F1F3F7]">
+              {isLoadingOrders ? (
+                <div className="px-5 py-10 text-center text-[12px] text-[#687385]">
+                  در حال دریافت سفارش‌ها...
+                </div>
+              ) : ordersError ? (
+                <div className="px-5 py-10 text-center text-[12px] font-medium text-[#D92D43]">
+                  {ordersError}
+                </div>
+              ) : orders.length === 0 ? (
+                <div className="px-5 py-10 text-center text-[12px] text-[#687385]">
+                  سفارشی برای نمایش وجود ندارد.
+                </div>
+              ) : (
+                orders.map((order) => {
+                  const nextLabel = NEXT_ORDER_LABELS[order.status];
+
+                  return (
+                    <div
+                      key={order.id}
+                      className="grid grid-cols-12 items-center px-5 py-3.5 transition-colors hover:bg-[#FAFBFD]"
+                    >
+                      <div className="col-span-2 space-y-0.5 text-right">
+                        <div className="text-[12px] font-bold text-[#1D2433]">
+                          {toPersianDigits(order.order_number)}
+                        </div>
+                        <div className="text-[10px] text-[#98A2B3]">{faDate(order.created_at)}</div>
+                      </div>
+
+                      <div className="col-span-3 min-w-0 space-y-0.5 text-right">
+                        <div className="truncate text-[12px] font-bold text-[#1D2433]">
+                          {order.product_title}
+                        </div>
+                        <div className="truncate text-[10px] text-[#687385]">
+                          هر کیلو {faNumber(order.unit_price)} تومان
+                        </div>
+                      </div>
+
+                      <div className="col-span-2 text-center text-[12px] font-bold text-[#1D2433]">
+                        {order.quantity_label}
+                      </div>
+
+                      <div className="col-span-1 space-y-0.5 text-center">
+                        <div className="text-[12px] font-bold text-[#1D2433]">
+                          {faNumber(order.total_price)}
+                        </div>
+                        <div className="text-[10px] text-[#98A2B3]">تومان</div>
+                      </div>
+
+                      <div className="col-span-2 flex justify-center">
+                        <Badge variant={ORDER_STATUS_VARIANTS[order.status]}>
+                          {ORDER_STATUS_LABELS[order.status]}
+                        </Badge>
+                      </div>
+
+                      <div className="col-span-2 flex justify-end">
+                        {nextLabel ? (
+                          <Button
+                            variant="outline-brand"
+                            size="xs"
+                            isLoading={advancingOrderId === order.id}
+                            loadingText="در حال ثبت..."
+                            onClick={() => void handleAdvanceOrder(order)}
+                          >
+                            {nextLabel}
+                          </Button>
+                        ) : (
+                          <span className="text-[10px] font-bold text-[#169B62]">
+                            تحویل شد · پرونده بسته
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 border-t border-[#DFE3EB] bg-[#FAFBFD] px-5 py-3 text-[10px] text-[#98A2B3]">
+          <span>شماره سفارش، مقدار و مبالغ از پرونده توافق خوانده می‌شوند.</span>
+          <span>نمایش {toPersianDigits(orders.length)} سفارش</span>
+        </div>
+      </Card>
+
       <div className="flex flex-col items-center justify-between gap-4 pt-1 sm:flex-row">
         <span className="text-[11px] text-[#98A2B3]">
-          شاخص‌ها، نمودار و قیف نمونه‌اند؛ جدول مذاکرات از داده زنده فروشگاه خوانده می‌شود.
+          شاخص‌ها، نمودار و قیف نمونه‌اند؛ جدول مذاکرات و سفارش‌ها از داده زنده فروشگاه خوانده می‌شود.
         </span>
 
         <Button

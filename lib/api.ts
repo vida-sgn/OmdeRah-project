@@ -107,11 +107,13 @@ export type ApiBuyRequestInput = {
 /** چهار مرحله تحویل سفارش؛ همان statusType صفحه سفارش‌های خریدار */
 export type ApiOrderStatus = "producing" | "loaded" | "transit" | "delivered";
 
-/** یک سفارش؛ GET /api/buyer/orders و GET /api/buyer/orders/{id} */
+/** یک سفارش؛ GET /api/buyer/orders و GET /api/seller/orders یک شکل دارند */
 export type ApiOrder = {
   id: number;
   order_number: string;
   buyer_id: number;
+  /** شناسه مذاکره‌ای که سفارش از آن ثبت شده؛ ردیف‌های seed آن را ندارند */
+  negotiation_id: number | null;
   product_id: number | null;
   product_title: string;
   unit_price: number;
@@ -122,6 +124,11 @@ export type ApiOrder = {
   total_price: number;
   status: ApiOrderStatus;
   created_at: number;
+};
+
+/** بدنه POST /api/buyer/orders؛ بقیه فیلدهای سفارش را سرور از مذاکره می‌سازد */
+export type ApiBuyerOrderInput = {
+  negotiation_id: number;
 };
 
 export type ApiNegotiationStatus = "negotiating" | "agreed" | "expired";
@@ -202,11 +209,13 @@ export type ApiNegotiation = {
   updated_at: number;
 };
 
-/** GET /api/buyer/negotiations/{id}: گفتگو، پیشنهادها و پیش‌فاکتور یک پرونده */
+/** GET /api/buyer/negotiations/{id}: گفتگو، پیشنهادها، پیش‌فاکتور و سفارش پرونده */
 export type ApiNegotiationDetail = ApiNegotiation & {
   messages: ApiNegotiationMessage[];
   proposals: ApiNegotiationProposal[];
   invoice: ApiNegotiationInvoice;
+  /** سفارشی که از این توافق ثبت شده؛ تا ثبت نشود null است */
+  order: ApiOrder | null;
 };
 
 /* ——— بخش فروشنده ——— */
