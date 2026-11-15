@@ -23,6 +23,16 @@ import {
   toPersianDigits,
 } from "@/lib/format";
 import {
+  ApiError,
+  authFetch,
+  resolveRegistrationId,
+  sellerErrorMessage,
+  SUPPLIER_REGISTRATION_STORAGE_KEY,
+  type ApiRegistrationStep1Input,
+  type ApiRegistrationStep3Input,
+  type ApiSupplierRegistration,
+} from "@/lib/api";
+import {
   Check,
   Clock,
   Contact,
@@ -153,6 +163,31 @@ const NEXT_STEPS = [
 const generateTrackingCode = (): string =>
   `OMD-1405-${Math.floor(100000 + Math.random() * 900000)}`;
 
+/** بدنه PATCH مرحله ۱ از مقادیر نمایش‌داده‌شده در بازبینی */
+const step1BodyOf = (form: FormState): ApiRegistrationStep1Input => ({
+  legal_name: form.legalName.trim(),
+  business_type: form.businessType,
+  national_id: form.nationalId,
+  economic_code: form.econCode,
+  chamber_reg_no: form.chamberRegNo,
+  activity_field: form.activityField,
+  representative_name: form.repName.trim(),
+  representative_role: form.repRole.trim(),
+  representative_mobile: form.repMobile,
+  landline: form.landline,
+});
+
+/** بدنه PATCH مرحله ۳ از مقادیر نمایش‌داده‌شده در بازبینی */
+const step3BodyOf = (form: FormState): ApiRegistrationStep3Input => ({
+  province: form.province,
+  city: form.city.trim(),
+  address: form.address.trim(),
+  warehouse_name: form.warehouseName.trim(),
+  postal_code: form.postalCode,
+  warehouse_lat: form.warehouseLat,
+  warehouse_lng: form.warehouseLng,
+});
+
 /** یک ردیف برچسب/مقدار در کارت‌های بازبینی */
 function ReviewField({ label, value }: { label: string; value: string }) {
   return (
@@ -206,10 +241,13 @@ export default function ReviewPage() {
   const [submitted, setSubmitted] = useState(false);
   const [trackingCode, setTrackingCode] = useState("");
   const [copied, setCopied] = useState(false);
+  const [apiError, setApiError] = useState("");
+  // آیا داده سه مرحله در این نشست ذخیره شده است؟ فقط در این حالت ویرایش‌های بازبینی روی پرونده نوشته می‌شوند
+  const [hasWizardDraft, setHasWizardDraft] = useState(false);
 
   useEffect(() => {
     try {
-      const raw = sessionStorage.getItem("omdeh-supplier-reg");
+      const raw = sessionStorage.getItem(SUPPLIER_REGISTRATION_STORAGE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw);
       const stored =
@@ -217,6 +255,8 @@ export default function ReviewPage() {
           ? { ...parsed.step1, ...parsed.step2, ...parsed.step3 }
           : parsed;
       // خواندن یک‌باره داده ذخیره‌شده در مرورگر بعد از mount؛ در سرور sessionStorage وجود ندارد
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setHasWizardDraft(Boolean(parsed.step1 || parsed.step2 || parsed.step3));
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setForm((previous) => ({ ...previous, ...stored }));
     } catch {
@@ -336,20 +376,68 @@ export default function ReviewPage() {
     setShowConfirmModal(true);
   };
 
-  const handleConfirmSubmit = () => {
+  const handleConfirmSubmit = async () => {
+    if (isSubmitting) return;
+
     setIsSubmitting(true);
-    window.setTimeout(() => {
-      setIsSubmitting(false);
+    setApiError("");
+
+    try {
+      const registrationId = await resolveRegistrationId();
+      if (registrationId === null) {
+        setShowConfirmModal(false);
+        setApiError("پرونده تأمین‌کننده پیدا نشد؛ از مرحله اول شروع کنید.");
+        return;
+      }
+
+      // ویرایش‌های همین صفحه روی پرونده پیش‌نویس نوشته می‌شوند، سپس ارسال نهایی
+      if (hasWizardDraft) {
+        await authFetch<ApiSupplierRegistration>(
+          `/api/supplier-registrations/${registrationId}/step1`,
+          { method: "PATCH", body: step1BodyOf(form) }
+        );
+        await authFetch<ApiSupplierRegistration>(
+          `/api/supplier-registrations/${registrationId}/step2`,
+          {
+            method: "PATCH",
+            body: { owner_name: form.ownerName.trim(), owner_national_code: form.ownerNationalId },
+          }
+        );
+        await authFetch<ApiSupplierRegistration>(
+          `/api/supplier-registrations/${registrationId}/step3`,
+          { method: "PATCH", body: step3BodyOf(form) }
+        );
+      }
+
+      await authFetch<ApiSupplierRegistration>(
+        `/api/supplier-registrations/${registrationId}/submit`,
+        { method: "POST" }
+      );
+
       setShowConfirmModal(false);
       setTrackingCode(generateTrackingCode());
       setSubmitted(true);
       try {
-        sessionStorage.removeItem("omdeh-supplier-reg");
+        sessionStorage.removeItem(SUPPLIER_REGISTRATION_STORAGE_KEY);
       } catch {
         // حذف داده موقت اختیاری است
       }
       window.scrollTo({ top: 0, behavior: "smooth" });
-    }, 900);
+    } catch (error) {
+      setShowConfirmModal(false);
+
+      if (error instanceof ApiError && error.status === 422) {
+        setApiError(
+          error.missing.length > 0
+            ? `پرونده کامل نیست؛ این موارد را تکمیل کنید: ${error.missing.join("، ")}`
+            : "پرونده کامل نیست؛ اطلاعات و مدارک هر سه مرحله را تکمیل کنید."
+        );
+      } else {
+        setApiError(sellerErrorMessage(error, "ارسال پرونده ممکن نشد؛ دوباره تلاش کنید."));
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleCopy = async () => {
@@ -452,6 +540,12 @@ export default function ReviewPage() {
             className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12"
           >
             <div className="space-y-4 lg:col-span-8">
+              {apiError && (
+                <p className="rounded-[8px] border border-[#F5D0D6] bg-[#FFF5F6] px-3 py-2 text-right text-[11px] font-medium text-[#D92D43]">
+                  {apiError}
+                </p>
+              )}
+
               <Card padding="none" className="px-5 py-3.5">
                 <ProgressBar
                   value={progress}

@@ -195,6 +195,136 @@ export type ApiNegotiationDetail = ApiNegotiation & {
   invoice: ApiNegotiationInvoice;
 };
 
+/* ——— بخش فروشنده ——— */
+
+/** یک کارت شاخص داشبورد فروشنده؛ مقدارها همان رشته‌های نمایشی ذخیره‌شده‌اند */
+export type ApiSellerStat = {
+  key: string;
+  label: string;
+  value: string;
+  unit: string;
+  delta: string;
+  footnote: string;
+};
+
+/** یک نقطه نمودار حجم فروش؛ x/y مختصات SVG صفحه و بقیه متن تولتیپ هستند */
+export type ApiSellerChartPoint = {
+  day: string;
+  x: number;
+  mehr_y: number;
+  shahrivar_y: number;
+  mehr_ton: string;
+  shahrivar_ton: string;
+  growth: string;
+};
+
+/** یک پله قیف «از دیده‌شدن تا معامله» */
+export type ApiSellerFunnelStep = {
+  label: string;
+  value: string;
+  width: number;
+};
+
+/** GET /api/seller/dashboard: بلوک‌های نمایشی seed به‌همراه شمارش زنده حساب */
+export type ApiSellerDashboard = {
+  stats: ApiSellerStat[];
+  chart: ApiSellerChartPoint[];
+  funnel: ApiSellerFunnelStep[];
+  open_negotiations: number;
+  total_products: number;
+  total_orders: number;
+};
+
+/** بدنه POST /api/seller/products؛ سه ورودی مودال الزامی‌اند و بقیه اختیاری */
+export type ApiSellerProductInput = {
+  title: string;
+  min_order_value: number;
+  price_from: number;
+  unit?: string;
+  badge?: string;
+  image_url?: string;
+  category?: string;
+};
+
+/* ——— ثبت‌نام تأمین‌کننده ——— */
+
+/** وضعیت پرونده؛ فقط draft قابل ویرایش و ارسال است */
+export type ApiRegistrationStatus = "draft" | "submitted";
+
+/** دو جایگاه بارگذاری مدارک مرحله ۲ */
+export type ApiRegistrationDocType = "business_license" | "national_id_card";
+
+/** یک مدرک بارگذاری‌شده؛ file_path همان مسیر ذخیره‌شده در سرور است */
+export type ApiRegistrationDocument = {
+  id: number;
+  registration_id: number;
+  doc_type: ApiRegistrationDocType;
+  file_path: string;
+  original_name: string;
+  uploaded_at: number;
+};
+
+/** پرونده تأمین‌کننده؛ پاسخ POST و همه PATCHهای ویزارد */
+export type ApiSupplierRegistration = {
+  id: number;
+  user_id: number;
+  status: ApiRegistrationStatus;
+  legal_name: string;
+  business_type: string;
+  national_id: string;
+  economic_code: string;
+  chamber_reg_no: string;
+  activity_field: string;
+  representative_name: string;
+  representative_role: string;
+  representative_mobile: string;
+  landline: string;
+  owner_name: string;
+  owner_national_code: string;
+  province: string;
+  city: string;
+  address: string;
+  warehouse_name: string;
+  postal_code: string;
+  warehouse_lat: number | null;
+  warehouse_lng: number | null;
+  submitted_at: number | null;
+  created_at: number;
+  updated_at: number;
+  documents: ApiRegistrationDocument[];
+};
+
+/** بدنه POST /api/supplier-registrations و PATCH …/step1 */
+export type ApiRegistrationStep1Input = {
+  legal_name: string;
+  business_type: string;
+  national_id: string;
+  economic_code: string;
+  chamber_reg_no: string;
+  activity_field: string;
+  representative_name: string;
+  representative_role: string;
+  representative_mobile: string;
+  landline: string;
+};
+
+/** بدنه PATCH …/step2؛ فایل‌ها از مسیر documents می‌روند */
+export type ApiRegistrationStep2Input = {
+  owner_name: string;
+  owner_national_code: string;
+};
+
+/** بدنه PATCH …/step3؛ مختصات نقشه هم همین‌جا ذخیره می‌شود */
+export type ApiRegistrationStep3Input = {
+  province: string;
+  city: string;
+  address: string;
+  warehouse_name: string;
+  postal_code: string;
+  warehouse_lat: number | null;
+  warehouse_lng: number | null;
+};
+
 export type ApiBadgeVariant = "success" | "warning" | "info" | "danger" | "neutral";
 
 /** نگاشت badge_variant بک‌اند به واریانت‌های Badge؛ مقدار ناشناخته یعنی بدون نشان */
@@ -214,11 +344,27 @@ export const badgeVariantOf = (value: string): ApiBadgeVariant | undefined => {
 /** خطای API؛ status صفر یعنی درخواست به سرور نرسید (قطعی شبکه یا خاموش بودن بک‌اند) */
 export class ApiError extends Error {
   readonly status: number;
+  /** خطاهای فیلد به فیلد پاسخ ۴۰۰: {"error":"validation failed","fields":{…}} */
+  readonly fields: Record<string, string>;
+  /** فهرست موارد ناقص پاسخ ۴۲۲ ارسال پرونده تأمین‌کننده */
+  readonly missing: string[];
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, payload?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+
+    const body = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
+    this.fields =
+      body.fields && typeof body.fields === "object"
+        ? Object.fromEntries(
+            Object.entries(body.fields as Record<string, unknown>).map(([key, value]) => [
+              key,
+              String(value),
+            ])
+          )
+        : {};
+    this.missing = Array.isArray(body.missing) ? body.missing.map((item) => String(item)) : [];
   }
 }
 
@@ -253,6 +399,24 @@ export const buyerErrorMessage = (
   error instanceof ApiError && error.status === 401
     ? "برای دسترسی به این بخش با حساب خریدار وارد شوید."
     : apiErrorMessage(error, fallback);
+
+/** پیام فارسی خطای بخش فروشنده؛ 401/403 یعنی این حساب به پنل فروشنده دسترسی ندارد */
+export const sellerErrorMessage = (
+  error: unknown,
+  fallback = "دریافت اطلاعات از سرور ممکن نشد."
+): string => {
+  if (error instanceof ApiError) {
+    if (error.status === 401) return "برای دسترسی به این بخش با حساب فروشنده وارد شوید.";
+    if (error.status === 403) return "این بخش فقط برای حساب فروشنده است.";
+    if (error.status === 409) return "این پرونده پیش‌نویس نیست و قابل ویرایش یا ارسال دوباره نیست.";
+  }
+
+  return apiErrorMessage(error, fallback);
+};
+
+/** خطاهای فیلد به فیلد یک خطای API؛ برای خطاهای دیگر شیء خالی برمی‌گردد */
+export const apiErrorFields = (error: unknown): Record<string, string> =>
+  error instanceof ApiError ? error.fields : {};
 
 /** توکن ذخیره‌شده؛ در سمت سرور و پیش از mount مقدار null دارد */
 export const getToken = (): string | null => {
@@ -305,6 +469,11 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     throw new ApiError(0, "network request failed");
   }
 
+  return readResponse<T>(response);
+}
+
+/** بدنه پاسخ را می‌خواند و خطای API را با پیک پاسخ (fields/missing) می‌سازد */
+async function readResponse<T>(response: Response): Promise<T> {
   const isJson = response.headers.get("content-type")?.includes("application/json") ?? false;
   const payload: unknown = isJson ? await response.json().catch(() => null) : null;
 
@@ -313,7 +482,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       payload && typeof payload === "object" && "error" in payload
         ? String((payload as { error: unknown }).error)
         : `request failed with status ${response.status}`;
-    throw new ApiError(response.status, message);
+    throw new ApiError(response.status, message, payload);
   }
 
   return payload as T;
@@ -337,3 +506,55 @@ export const authFetch = <T>(
   path: string,
   options: Omit<RequestOptions, "withToken"> = {}
 ): Promise<T> => request<T>(path, { ...options, withToken: true });
+
+/**
+ * POST با multipart/form-data برای بارگذاری مدارک؛ هدر Content-Type را مرورگر
+ * همراه boundary می‌سازد، پس نباید دستی تنظیم شود.
+ */
+export const authUpload = async <T>(path: string, formData: FormData): Promise<T> => {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method: "POST",
+      headers,
+      body: formData,
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiError(0, "network request failed");
+  }
+
+  return readResponse<T>(response);
+};
+
+/** کلید ذخیره موقت ویزارد ثبت‌نام تأمین‌کننده در sessionStorage */
+export const SUPPLIER_REGISTRATION_STORAGE_KEY = "omdeh-supplier-reg";
+
+/**
+ * شناسه پرونده تأمین‌کننده که ویزارد بین مراحل نگه می‌دارد؛ اگر ذخیره‌سازی
+ * مرورگر در دسترس نباشد، پرونده از /api/supplier-registrations/me خوانده
+ * می‌شود. null یعنی این حساب هنوز پرونده‌ای ندارد.
+ */
+export const resolveRegistrationId = async (): Promise<number | null> => {
+  if (typeof window !== "undefined") {
+    try {
+      const raw = window.sessionStorage.getItem(SUPPLIER_REGISTRATION_STORAGE_KEY);
+      const stored = raw ? (JSON.parse(raw) as { registrationId?: number }) : null;
+      const id = Number(stored?.registrationId);
+      if (Number.isInteger(id) && id > 0) return id;
+    } catch {
+      // ذخیره‌سازی موقت در دسترس نیست؛ پرونده از سرور خوانده می‌شود
+    }
+  }
+
+  try {
+    const registration = await authFetch<ApiSupplierRegistration>("/api/supplier-registrations/me");
+    return registration.id;
+  } catch {
+    return null;
+  }
+};

@@ -10,6 +10,13 @@ import Input from "@/components/ui/Input";
 import ProgressBar from "@/components/ui/ProgressBar";
 import Select from "@/components/ui/Select";
 import { clampDigits, formatLandline, formatMobile, toPersianDigits } from "@/lib/format";
+import {
+  authFetch,
+  sellerErrorMessage,
+  SUPPLIER_REGISTRATION_STORAGE_KEY,
+  type ApiRegistrationStep1Input,
+  type ApiSupplierRegistration,
+} from "@/lib/api";
 
 type FormState = {
   legalName: string;
@@ -72,6 +79,7 @@ export default function SupplierRegisterPage() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [errors, setErrors] = useState<Errors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [apiError, setApiError] = useState("");
 
   const progress = useMemo(() => {
     const filled = REQUIRED_FIELDS.filter((key) => form[key].trim() !== "").length;
@@ -134,22 +142,56 @@ export default function SupplierRegisterPage() {
     return true;
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isSubmitting || !validate()) return;
 
-    setIsSubmitting(true);
-    try {
-      const previous = JSON.parse(sessionStorage.getItem("omdeh-supplier-reg") || "{}");
-      sessionStorage.setItem("omdeh-supplier-reg", JSON.stringify({ ...previous, step1: form }));
-    } catch {
-      // ذخیره‌سازی موقت در محیط‌های محدود ممکن نیست؛ جریان فرم ادامه می‌یابد
-    }
+    const body: ApiRegistrationStep1Input = {
+      legal_name: form.legalName.trim(),
+      business_type: form.businessType,
+      national_id: form.nationalId,
+      economic_code: form.econCode,
+      chamber_reg_no: form.chamberRegNo,
+      activity_field: form.activityField,
+      representative_name: form.repName.trim(),
+      representative_role: form.repRole.trim(),
+      representative_mobile: form.repMobile,
+      landline: form.landline,
+    };
 
-    window.setTimeout(() => {
-      setIsSubmitting(false);
+    setIsSubmitting(true);
+    setApiError("");
+
+    try {
+      // POST پرونده را می‌سازد؛ اگر از قبل وجود داشته باشد نسخه ذخیره‌شده را برمی‌گرداند،
+      // پس PATCH مقدارهای همین مرحله را روی آن می‌نویسد.
+      const registration = await authFetch<ApiSupplierRegistration>("/api/supplier-registrations", {
+        method: "POST",
+        body,
+      });
+      await authFetch<ApiSupplierRegistration>(
+        `/api/supplier-registrations/${registration.id}/step1`,
+        { method: "PATCH", body }
+      );
+
+      try {
+        const previous = JSON.parse(
+          sessionStorage.getItem(SUPPLIER_REGISTRATION_STORAGE_KEY) || "{}"
+        );
+        sessionStorage.setItem(
+          SUPPLIER_REGISTRATION_STORAGE_KEY,
+          JSON.stringify({ ...previous, registrationId: registration.id, step1: form })
+        );
+      } catch {
+        // ذخیره‌سازی موقت در محیط‌های محدود ممکن نیست؛ جریان فرم ادامه می‌یابد
+      }
+
       router.push("/supplier-register/legal-status");
-    }, 400);
+    } catch (error) {
+      setApiError(sellerErrorMessage(error, "ذخیره اطلاعات کسب‌وکار ممکن نشد؛ دوباره تلاش کنید."));
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -166,6 +208,12 @@ export default function SupplierRegisterPage() {
         className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12"
       >
         <div className="space-y-5 lg:col-span-8">
+          {apiError && (
+            <p className="rounded-[8px] border border-[#F5D0D6] bg-[#FFF5F6] px-3 py-2 text-right text-[11px] font-medium text-[#D92D43]">
+              {apiError}
+            </p>
+          )}
+
           <RegisterSection
             title="اطلاعات کسب‌وکار"
             description="فیلدهای این بخش برای تشکیل پرونده ضروری هستند."

@@ -1,7 +1,7 @@
 // app/(dashboard)/seller/dashboard/page.tsx
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import DashboardPageHeader from "@/components/dashboard/PageHeader";
 import StatCard from "@/components/dashboard/StatCard";
 import Badge, { type BadgeVariant } from "@/components/ui/Badge";
@@ -12,6 +12,19 @@ import Input from "@/components/ui/Input";
 import Modal, { ModalBody, ModalFooter, ModalHeader } from "@/components/ui/Modal";
 import ProgressBar from "@/components/ui/ProgressBar";
 import Toast from "@/components/ui/Toast";
+import { faNumber, faRelativeTime, onlyDigits, toEnglishDigits, toPersianDigits } from "@/lib/format";
+import {
+  ApiError,
+  apiErrorFields,
+  authFetch,
+  sellerErrorMessage,
+  type ApiNegotiation,
+  type ApiProduct,
+  type ApiSellerChartPoint,
+  type ApiSellerDashboard,
+  type ApiSellerProductInput,
+  type ListEnvelope,
+} from "@/lib/api";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -43,64 +56,70 @@ type BotNegotiationRow = {
   highlighted: boolean;
 };
 
-const BOT_NEGOTIATIONS: BotNegotiationRow[] = [
+/** یک نقطه نمودار همراه با شماره روز؛ برچسب روز در API به رقم فارسی است */
+type ChartPoint = ApiSellerChartPoint & { dayNumber: number };
+
+/** آیکن هر شاخص؛ کلیدهای seller_stats ثابت‌اند و ترتیب کارت‌ها از API می‌آید */
+const STAT_ICONS: Record<string, React.ReactNode> = {
+  gross_sales: <Store className="h-3.5 w-3.5" />,
+  bot_deals: <Bot className="h-3.5 w-3.5" />,
+  torob_views: <Eye className="h-3.5 w-3.5" />,
+  quote_conversion: <TrendingUp className="h-3.5 w-3.5" />,
+};
+
+/**
+ * ستون‌هایی که GET /api/seller/negotiations ندارد — نام و سابقه خریدار، متن
+ * استعلام و وضعیت ربات — از همین نمونه صفحه می‌آیند («نمایش نمونه استعلام‌های
+ * ورودی»). ستون‌های موجود در API از پاسخ زنده پر می‌شوند.
+ */
+const BOT_ROW_PRESENTATION: Omit<
+  BotNegotiationRow,
+  "id" | "productName" | "productVolume" | "botPrice" | "statusLabel" | "timeLabel"
+>[] = [
   {
-    id: 1,
     buyerName: "بازرگانی سپهر",
     buyerMeta: "تهران · خریدار تأییدشده",
     inquiryText: "درخواست تخفیف برای خرید ۵ تن",
     inquirySub: "استعلام ورودی · مذاکره با ربات",
-    productName: "برنج طارم هاشمی",
-    productVolume: "۵,۰۰۰ کیلوگرم",
-    botPrice: "۱۲۶,۰۰۰",
     statusType: "confirm_needed",
-    statusLabel: "نیازمند تأیید",
-    timeLabel: "۱۰:۴۵ · همین حالا",
     highlighted: true,
   },
   {
-    id: 2,
     buyerName: "پخش مواد غذایی آریا",
     buyerMeta: "اصفهان · ۳ خرید پیشین",
     inquiryText: "تحویل ۵ سه‌شنبه در انبار اصفهان",
     inquirySub: "استعلام ورودی · مذاکره با ربات",
-    productName: "برنج فجر سورت‌شده",
-    productVolume: "۲,۰۰۰ کیلوگرم",
-    botPrice: "۹۸,۰۰۰",
     statusType: "shipping_check",
-    statusLabel: "بررسی حمل",
-    timeLabel: "۱۰:۴۲ · ۳ دقیقه پیش",
     highlighted: false,
   },
   {
-    id: 3,
     buyerName: "فروشگاه زنجیره‌ای بهار",
     buyerMeta: "شیراز · خریدار تأییدشده",
     inquiryText: "پیشنهاد خریدار: هر کیلو ۱۵۵,۰۰۰ تومان",
     inquirySub: "استعلام ورودی · مذاکره با ربات",
-    productName: "برنج صدری دم‌سیاه",
-    productVolume: "۱,۵۰۰ کیلوگرم",
-    botPrice: "۱۵۸,۰۰۰",
     statusType: "near_floor",
-    statusLabel: "قیمت نزدیک کف",
-    timeLabel: "۱۰:۳۸ · ۷ دقیقه پیش",
     highlighted: true,
   },
   {
-    id: 4,
     buyerName: "عمده‌فروشی دانه سبز",
     buyerMeta: "کرج · ۱ خرید پیشین",
     inquiryText: "استعلام موجودی و بسته‌بندی ۱۰ کیلویی",
     inquirySub: "استعلام ورودی · مذاکره با ربات",
-    productName: "برنج نیم‌دانه هاشمی",
-    productVolume: "۸۰۰ کیلوگرم",
-    botPrice: "۸۲,۰۰۰",
     statusType: "bot_replied",
-    statusLabel: "پاسخ ربات",
-    timeLabel: "۱۰:۳۱ · ۱۴ دقیقه پیش",
     highlighted: false,
   },
 ];
+
+/** یک ردیف مذاکره: ستون‌های API + ستون‌های نمایشی نمونه */
+const botRowOf = (negotiation: ApiNegotiation, index: number): BotNegotiationRow => ({
+  ...BOT_ROW_PRESENTATION[index % BOT_ROW_PRESENTATION.length],
+  id: negotiation.id,
+  productName: negotiation.product_title,
+  productVolume: negotiation.unit_weight_label,
+  botPrice: faNumber(negotiation.last_offer_price),
+  statusLabel: negotiation.status_label,
+  timeLabel: faRelativeTime(negotiation.updated_at || negotiation.created_at),
+});
 
 const BOT_STATUS_BADGE: Record<BotStatus, { variant: BadgeVariant; icon: React.ReactNode }> = {
   confirm_needed: { variant: "warning", icon: <Clock className="h-3 w-3" /> },
@@ -109,76 +128,274 @@ const BOT_STATUS_BADGE: Record<BotStatus, { variant: BadgeVariant; icon: React.R
   bot_replied: { variant: "info", icon: <Bot className="h-3 w-3" /> },
 };
 
-const CHART_POINTS = [
-  { day: "۱", x: 640, mehrY: 162, shahrivarY: 162, mehrTon: "۲٫۱", shahrivarTon: "۱٫۸", growth: "+۱۶٫۶٪" },
-  { day: "۴", x: 495, mehrY: 142, shahrivarY: 148, mehrTon: "۸٫۴", shahrivarTon: "۷٫۲", growth: "+۱۶٫۷٪" },
-  { day: "۷", x: 345, mehrY: 112, shahrivarY: 122, mehrTon: "۱۲٫۱", shahrivarTon: "۱۰٫۷", growth: "+۱۳٫۱٪" },
-  { day: "۱۰", x: 195, mehrY: 78, shahrivarY: 96, mehrTon: "۲۱٫۵", shahrivarTon: "۱۸٫۴", growth: "+۱۶٫۸٪" },
-  { day: "۱۳", x: 45, mehrY: 42, shahrivarY: 60, mehrTon: "۲۹٫۸", shahrivarTon: "۲۵٫۶", growth: "+۱۶٫۴٪" },
-];
-
-const FUNNEL = [
-  { label: "ورود از ترب", value: "۳,۸۲۰", width: 100 },
-  { label: "استعلام واجد شرایط", value: "۸۵۶", width: 62 },
-  { label: "معامله نهایی", value: "۷۲", width: 24 },
-];
-
 export default function SellerDashboardPage() {
   const [chartMode, setChartMode] = useState<"cumulative" | "daily">("cumulative");
   const [hoveredDay, setHoveredDay] = useState(7);
   const [showAddProductModal, setShowAddProductModal] = useState(false);
   const [reportToast, setReportToast] = useState(false);
 
-  const activePoint = CHART_POINTS.find((point) => Number(point.day) === hoveredDay) ?? CHART_POINTS[2];
+  // آمار داشبورد: چهار شاخص، پنج نقطه نمودار و سه پله قیف از API
+  const [dashboard, setDashboard] = useState<ApiSellerDashboard | null>(null);
+  const [isLoadingDashboard, setIsLoadingDashboard] = useState(true);
+  const [dashboardError, setDashboardError] = useState("");
+
+  // مذاکرات سمت فروشنده؛ جدول ربات‌ها از همین فهرست پر می‌شود
+  const [negotiations, setNegotiations] = useState<ApiNegotiation[]>([]);
+  const [negotiationsTotal, setNegotiationsTotal] = useState(0);
+  const [isLoadingNegotiations, setIsLoadingNegotiations] = useState(true);
+  const [negotiationsError, setNegotiationsError] = useState("");
+
+  // مودال افزودن کالای عمده
+  const [productName, setProductName] = useState("");
+  const [productMinOrder, setProductMinOrder] = useState("");
+  const [productPrice, setProductPrice] = useState("");
+  const [productFieldErrors, setProductFieldErrors] = useState<{
+    name?: string;
+    minOrder?: string;
+    price?: string;
+  }>({});
+  const [productError, setProductError] = useState("");
+  const [isSavingProduct, setIsSavingProduct] = useState(false);
+  const [productToast, setProductToast] = useState("");
+
+  // آمار داشبورد
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadDashboard = async () => {
+      try {
+        const data = await authFetch<ApiSellerDashboard>("/api/seller/dashboard");
+        if (cancelled) return;
+        setDashboard(data);
+        setDashboardError("");
+      } catch (error) {
+        if (cancelled) return;
+        setDashboardError(sellerErrorMessage(error, "دریافت آمار داشبورد ممکن نشد."));
+      } finally {
+        if (!cancelled) setIsLoadingDashboard(false);
+      }
+    };
+
+    void loadDashboard();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // مذاکرات فروشنده؛ ردیف‌های جدول ربات‌ها
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadNegotiations = async () => {
+      try {
+        const data = await authFetch<ListEnvelope<ApiNegotiation>>("/api/seller/negotiations");
+        if (cancelled) return;
+        setNegotiations(data.items);
+        setNegotiationsTotal(data.total);
+        setNegotiationsError("");
+      } catch (error) {
+        if (cancelled) return;
+        setNegotiations([]);
+        setNegotiationsTotal(0);
+        setNegotiationsError(sellerErrorMessage(error, "دریافت مذاکرات فروشنده ممکن نشد."));
+      } finally {
+        if (!cancelled) setIsLoadingNegotiations(false);
+      }
+    };
+
+    void loadNegotiations();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const stats = dashboard?.stats ?? [];
+  const funnel = dashboard?.funnel ?? [];
+  const botRows = useMemo(() => negotiations.map(botRowOf), [negotiations]);
+
+  // برچسب روز API فارسی است، پس برای تطبیق با hover به رقم لاتین تبدیل می‌شود
+  const chartPoints = useMemo<ChartPoint[]>(() => {
+    return (dashboard?.chart ?? []).map((point) => ({
+      ...point,
+      dayNumber: Number(toEnglishDigits(point.day)),
+    }));
+  }, [dashboard]);
+
+  // مسیر خط‌های نمودار از نقاط API ساخته می‌شود؛ x صعودی یعنی چپ به راست
+  const chartPaths = useMemo(() => {
+    const ordered = [...chartPoints].sort((a, b) => a.x - b.x);
+    if (ordered.length === 0) return null;
+
+    const lineOf = (yOf: (point: ChartPoint) => number) =>
+      ordered.map((point) => `${point.x} ${yOf(point)}`).join(" L ");
+
+    const mehrLine = lineOf((point) => point.mehr_y);
+    const first = ordered[0];
+    const last = ordered[ordered.length - 1];
+
+    return {
+      mehr: `M ${mehrLine}`,
+      shahrivar: `M ${lineOf((point) => point.shahrivar_y)}`,
+      area: `M ${mehrLine} L ${last.x} 164 L ${first.x} 164 Z`,
+    };
+  }, [chartPoints]);
+
+  const activePoint: ChartPoint | undefined =
+    chartPoints.find((point) => point.dayNumber === hoveredDay) ?? chartPoints[2];
 
   const handleDownloadReport = () => {
     setReportToast(true);
     window.setTimeout(() => setReportToast(false), 2500);
   };
 
+  const resetProductForm = () => {
+    setProductName("");
+    setProductMinOrder("");
+    setProductPrice("");
+    setProductFieldErrors({});
+    setProductError("");
+  };
+
+  const closeProductModal = () => {
+    setShowAddProductModal(false);
+    resetProductForm();
+  };
+
+  const handleAddProduct = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (isSavingProduct) return;
+
+    const title = productName.trim();
+    const minOrderValue = Number(onlyDigits(productMinOrder));
+    const priceFrom = Number(onlyDigits(productPrice));
+
+    const nextErrors: typeof productFieldErrors = {};
+    if (!title) nextErrors.name = "نام کالا را وارد کنید.";
+    if (!minOrderValue) nextErrors.minOrder = "حداقل سفارش را به کیلوگرم وارد کنید.";
+    if (!priceFrom) nextErrors.price = "قیمت پایه هر کیلو را وارد کنید.";
+
+    setProductFieldErrors(nextErrors);
+    setProductError("");
+    if (Object.keys(nextErrors).length > 0) return;
+
+    setIsSavingProduct(true);
+    try {
+      const body: ApiSellerProductInput = {
+        title,
+        min_order_value: minOrderValue,
+        price_from: priceFrom,
+      };
+      const product = await authFetch<ApiProduct>("/api/seller/products", {
+        method: "POST",
+        body,
+      });
+
+      // داشبورد دوباره خوانده می‌شود تا total_products تازه شود
+      const fresh = await authFetch<ApiSellerDashboard>("/api/seller/dashboard");
+      setDashboard(fresh);
+      setDashboardError("");
+
+      closeProductModal();
+      setProductToast(
+        `کالای «${product.title}» ثبت شد؛ اکنون ${toPersianDigits(fresh.total_products)} کالا در فروشگاه شما ثبت شده است.`
+      );
+      window.setTimeout(() => setProductToast(""), 4000);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 400) {
+        const fields = apiErrorFields(error);
+        setProductFieldErrors({
+          name: fields.title,
+          minOrder: fields.min_order_value,
+          price: fields.price_from,
+        });
+        setProductError("اطلاعات کالا معتبر نیست؛ فیلدهای مشخص‌شده را اصلاح کنید.");
+      } else if (error instanceof ApiError && error.status === 422) {
+        setProductError(`ثبت کالا ممکن نشد: ${error.message}`);
+      } else {
+        setProductError(sellerErrorMessage(error, "ثبت کالا ممکن نشد؛ دوباره تلاش کنید."));
+      }
+    } finally {
+      setIsSavingProduct(false);
+    }
+  };
+
   return (
     <div className="space-y-5" dir="rtl">
       <Toast show={reportToast}>گزارش عملکرد فروش (۱ تا ۱۳ مهر ۱۴۰۵) آماده دانلود شد.</Toast>
+      <Toast show={Boolean(productToast)} tone="success">
+        {productToast}
+      </Toast>
 
       <Modal
         open={showAddProductModal}
-        onClose={() => setShowAddProductModal(false)}
+        onClose={closeProductModal}
         size="md"
         ariaLabel="افزودن کالای عمده جدید"
       >
-        <ModalHeader
-          title="افزودن کالای عمده جدید"
-          onClose={() => setShowAddProductModal(false)}
-        />
-        <ModalBody className="space-y-3">
-          <Input id="new-product-name" label="نام کالای عمده" placeholder="مثلاً برنج طارم استخوانی ممتاز" />
-          <div className="grid grid-cols-2 gap-3">
+        <ModalHeader title="افزودن کالای عمده جدید" onClose={closeProductModal} />
+        <form id="new-product-form" onSubmit={handleAddProduct} noValidate>
+          <ModalBody className="space-y-3">
             <Input
-              id="new-product-min-order"
-              label="حداقل سفارش (کیلوگرم)"
-              placeholder="۵۰۰"
-              inputMode="numeric"
+              id="new-product-name"
+              label="نام کالای عمده"
+              placeholder="مثلاً برنج طارم استخوانی ممتاز"
+              value={productName}
+              onChange={(event) => {
+                setProductName(event.target.value);
+                setProductFieldErrors((previous) => ({ ...previous, name: undefined }));
+              }}
+              error={productFieldErrors.name}
             />
-            <Input
-              id="new-product-price"
-              label="قیمت پایه هر کیلو (تومان)"
-              placeholder="۱۲۸,۰۰۰"
-              inputMode="numeric"
-            />
-          </div>
-        </ModalBody>
-        <ModalFooter className="sm:justify-end">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setShowAddProductModal(false)}
-          >
-            انصراف
-          </Button>
-          <Button variant="primary" size="sm" onClick={() => setShowAddProductModal(false)}>
-            ثبت کالا در فروشگاه
-          </Button>
-        </ModalFooter>
+            <div className="grid grid-cols-2 gap-3">
+              <Input
+                id="new-product-min-order"
+                label="حداقل سفارش (کیلوگرم)"
+                placeholder="۵۰۰"
+                inputMode="numeric"
+                value={productMinOrder}
+                onChange={(event) => {
+                  setProductMinOrder(event.target.value);
+                  setProductFieldErrors((previous) => ({ ...previous, minOrder: undefined }));
+                }}
+                error={productFieldErrors.minOrder}
+              />
+              <Input
+                id="new-product-price"
+                label="قیمت پایه هر کیلو (تومان)"
+                placeholder="۱۲۸,۰۰۰"
+                inputMode="numeric"
+                value={productPrice}
+                onChange={(event) => {
+                  setProductPrice(event.target.value);
+                  setProductFieldErrors((previous) => ({ ...previous, price: undefined }));
+                }}
+                error={productFieldErrors.price}
+              />
+            </div>
+
+            {productError && (
+              <p className="rounded-[8px] border border-[#F5D0D6] bg-[#FFF5F6] px-3 py-2 text-right text-[11px] font-medium text-[#D92D43]">
+                {productError}
+              </p>
+            )}
+          </ModalBody>
+          <ModalFooter className="sm:justify-end">
+            <Button variant="secondary" size="sm" onClick={closeProductModal}>
+              انصراف
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              type="submit"
+              isLoading={isSavingProduct}
+              loadingText="در حال ثبت..."
+            >
+              ثبت کالا در فروشگاه
+            </Button>
+          </ModalFooter>
+        </form>
       </Modal>
 
       <DashboardPageHeader
@@ -199,45 +416,31 @@ export default function SellerDashboardPage() {
         }
       />
 
+      {dashboardError && (
+        <p className="rounded-[8px] border border-[#F5D0D6] bg-[#FFF5F6] px-3 py-2 text-right text-[11px] font-medium text-[#D92D43]">
+          {dashboardError}
+        </p>
+      )}
+
       {/* شاخص‌های کلیدی */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          highlight
-          icon={<Store className="h-3.5 w-3.5" />}
-          label="فروش ناخالص عمده"
-          value="۳٫۸۴"
-          unit="میلیارد تومان"
-          delta="۱۶٫۴٪ افزایش"
-          footnote="پیش از کسر کارمزد و مرجوعی"
-        />
-
-        <StatCard
-          icon={<Bot className="h-3.5 w-3.5" />}
-          label="معاملات نهایی‌شده با ربات"
-          value="۴۸"
-          unit="معامله با ربات هوش مصنوعی"
-          delta="۲۳٫۱٪ افزایش"
-          footnote="از مجموع ۷۲ معامله"
-        />
-
-        <StatCard
-          icon={<Eye className="h-3.5 w-3.5" />}
-          label="نمایش کالا در ترب"
-          value="۱۲۸,۴۵۰"
-          unit="نمایش در مقایسه‌گر قیمت"
-          delta="۱۲٫۸٪ افزایش"
-          footnote="۳,۸۲۰ ورود به فروشگاه"
-        />
-
-        <StatCard
-          icon={<TrendingUp className="h-3.5 w-3.5" />}
-          label="نرخ تبدیل استعلام به معامله"
-          value="۸٫۴٪"
-          unit="از استعلام‌های واجد شرایط"
-          delta="۱٫۱ واحد درصد افزایش"
-          footnote="۷٫۳٪ در بازه مشابه"
-        />
+        {stats.map((stat, index) => (
+          <StatCard
+            key={stat.key}
+            highlight={index === 0}
+            icon={STAT_ICONS[stat.key] ?? <Store className="h-3.5 w-3.5" />}
+            label={stat.label}
+            value={stat.value}
+            unit={stat.unit}
+            delta={stat.delta}
+            footnote={stat.footnote}
+          />
+        ))}
       </div>
+
+      {isLoadingDashboard && (
+        <p className="text-right text-[11px] text-[#687385]">در حال دریافت آمار داشبورد...</p>
+      )}
 
       {/* نمودار + قیف فروش */}
       <div className="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-12">
@@ -303,67 +506,69 @@ export default function SellerDashboardPage() {
                 </g>
               ))}
 
-              <line
-                x1={activePoint.x}
-                y1="35"
-                x2={activePoint.x}
-                y2="164"
-                stroke="#F5D0D6"
-                strokeWidth="1"
-                strokeDasharray="3 3"
-              />
+              {activePoint && (
+                <line
+                  x1={activePoint.x}
+                  y1="35"
+                  x2={activePoint.x}
+                  y2="164"
+                  stroke="#F5D0D6"
+                  strokeWidth="1"
+                  strokeDasharray="3 3"
+                />
+              )}
 
-              <path
-                d="M 45 42 L 120 55 L 195 78 L 270 86 L 345 112 L 420 118 L 495 142 L 570 152 L 640 162 L 640 164 L 45 164 Z"
-                fill="url(#mehrAreaGrad)"
-              />
+              {chartPaths && (
+                <>
+                  <path d={chartPaths.area} fill="url(#mehrAreaGrad)" />
 
-              <path
-                d="M 45 60 L 120 75 L 195 96 L 270 112 L 345 122 L 420 132 L 495 148 L 570 156 L 640 162"
-                fill="none"
-                stroke="#94A3B8"
-                strokeWidth="1.8"
-                strokeDasharray="4 4"
-              />
+                  <path
+                    d={chartPaths.shahrivar}
+                    fill="none"
+                    stroke="#94A3B8"
+                    strokeWidth="1.8"
+                    strokeDasharray="4 4"
+                  />
 
-              <path
-                d="M 45 42 L 120 55 L 195 78 L 270 86 L 345 112 L 420 118 L 495 142 L 570 152 L 640 162"
-                fill="none"
-                stroke="#D92D43"
-                strokeWidth="2.4"
-              />
+                  <path d={chartPaths.mehr} fill="none" stroke="#D92D43" strokeWidth="2.4" />
+                </>
+              )}
 
-              <circle
-                cx={activePoint.x}
-                cy={activePoint.shahrivarY}
-                r="3.5"
-                fill="#64748B"
-                stroke="#ffffff"
-                strokeWidth="1.5"
-              />
-              <circle
-                cx={activePoint.x}
-                cy={activePoint.mehrY}
-                r="4.5"
-                fill="#D92D43"
-                stroke="#ffffff"
-                strokeWidth="2"
-              />
+              {activePoint && (
+                <>
+                  <circle
+                    cx={activePoint.x}
+                    cy={activePoint.shahrivar_y}
+                    r="3.5"
+                    fill="#64748B"
+                    stroke="#ffffff"
+                    strokeWidth="1.5"
+                  />
+                  <circle
+                    cx={activePoint.x}
+                    cy={activePoint.mehr_y}
+                    r="4.5"
+                    fill="#D92D43"
+                    stroke="#ffffff"
+                    strokeWidth="2"
+                  />
+                </>
+              )}
 
-              {CHART_POINTS.map((point) => (
+              {chartPoints.map((point) => (
                 <g
                   key={point.day}
                   className="cursor-pointer"
-                  onClick={() => setHoveredDay(Number(point.day))}
-                  onMouseEnter={() => setHoveredDay(Number(point.day))}
+                  onClick={() => setHoveredDay(point.dayNumber)}
+                  onMouseEnter={() => setHoveredDay(point.dayNumber)}
                 >
-                  <circle cx={point.x} cy={point.mehrY} r="14" fill="transparent" />
+                  <circle cx={point.x} cy={point.mehr_y} r="14" fill="transparent" />
                   <text
                     x={point.x}
                     y="186"
                     textAnchor="middle"
                     className={`text-[10px] ${
-                      Number(point.day) === hoveredDay
+                      point.dayNumber === hoveredDay
                         ? "fill-[#1D2433] font-bold"
                         : "fill-[#98A2B3]"
                     }`}
@@ -374,19 +579,23 @@ export default function SellerDashboardPage() {
               ))}
             </svg>
 
-            <div
-              className="pointer-events-none absolute top-[18px] space-y-1 rounded-[10px] bg-[#1D2433] p-3 text-right text-white shadow-lg transition-all duration-200"
-              style={{ left: `${Math.min(Math.max((activePoint.x / 700) * 100 - 4, 15), 65)}%` }}
-            >
-              <div className="text-[11px] font-bold text-white">
-                روز {activePoint.day} · مقایسه هم‌زمان
+            {activePoint && (
+              <div
+                className="pointer-events-none absolute top-[18px] space-y-1 rounded-[10px] bg-[#1D2433] p-3 text-right text-white shadow-lg transition-all duration-200"
+                style={{ left: `${Math.min(Math.max((activePoint.x / 700) * 100 - 4, 15), 65)}%` }}
+              >
+                <div className="text-[11px] font-bold text-white">
+                  روز {activePoint.day} · مقایسه هم‌زمان
+                </div>
+                <div className="text-[10px] text-gray-300">مهر: {activePoint.mehr_ton} تن</div>
+                <div className="text-[10px] text-gray-300">
+                  شهریور: {activePoint.shahrivar_ton} تن
+                </div>
+                <div className="pt-0.5 text-[10px] font-bold text-[#F97066]">
+                  {activePoint.growth} رشد حجم فروش
+                </div>
               </div>
-              <div className="text-[10px] text-gray-300">مهر: {activePoint.mehrTon} تن</div>
-              <div className="text-[10px] text-gray-300">شهریور: {activePoint.shahrivarTon} تن</div>
-              <div className="pt-0.5 text-[10px] font-bold text-[#F97066]">
-                {activePoint.growth} رشد حجم فروش
-              </div>
-            </div>
+            )}
           </div>
 
           <div className="flex items-center justify-between border-t border-[#F1F3F7] pt-2 text-[10px] text-[#98A2B3]">
@@ -403,7 +612,7 @@ export default function SellerDashboardPage() {
             </div>
 
             <div className="space-y-4 pt-1">
-              {FUNNEL.map((step) => (
+              {funnel.map((step) => (
                 <ProgressBar
                   key={step.label}
                   value={step.width}
@@ -438,7 +647,8 @@ export default function SellerDashboardPage() {
                 خریداران در حال مذاکره با ربات
               </h2>
               <span className="text-[11px] font-bold text-[#169B62]">
-                ● ۶ خریدار فعال · ۲ نیازمند توجه
+                ● {toPersianDigits(negotiationsTotal)} خریدار فعال ·{" "}
+                {toPersianDigits(dashboard?.open_negotiations ?? 0)} نیازمند توجه
               </span>
             </div>
             <p className="text-[11px] text-[#687385]">
@@ -469,66 +679,82 @@ export default function SellerDashboardPage() {
             </div>
 
             <div className="divide-y divide-[#F1F3F7]">
-              {BOT_NEGOTIATIONS.map((row) => {
-                const status = BOT_STATUS_BADGE[row.statusType];
+              {isLoadingNegotiations ? (
+                <div className="px-5 py-10 text-center text-[12px] text-[#687385]">
+                  در حال دریافت مذاکرات...
+                </div>
+              ) : negotiationsError ? (
+                <div className="px-5 py-10 text-center text-[12px] font-medium text-[#D92D43]">
+                  {negotiationsError}
+                </div>
+              ) : botRows.length === 0 ? (
+                <div className="px-5 py-10 text-center text-[12px] text-[#687385]">
+                  مذاکره‌ای برای نمایش وجود ندارد.
+                </div>
+              ) : (
+                botRows.map((row) => {
+                  const status = BOT_STATUS_BADGE[row.statusType];
 
-                return (
-                  <div
-                    key={row.id}
-                    className={`grid grid-cols-12 items-center px-5 py-3.5 transition-colors ${
-                      row.highlighted
-                        ? "bg-[#FFF5F6]/70 hover:bg-[#FFF5F6]"
-                        : "bg-white hover:bg-[#FAFBFD]"
-                    }`}
-                  >
-                    <div className="col-span-2 space-y-0.5 text-right">
-                      <div className="text-[12px] font-bold text-[#1D2433]">{row.buyerName}</div>
-                      <div className="text-[10px] text-[#98A2B3]">{row.buyerMeta}</div>
-                    </div>
+                  return (
+                    <div
+                      key={row.id}
+                      className={`grid grid-cols-12 items-center px-5 py-3.5 transition-colors ${
+                        row.highlighted
+                          ? "bg-[#FFF5F6]/70 hover:bg-[#FFF5F6]"
+                          : "bg-white hover:bg-[#FAFBFD]"
+                      }`}
+                    >
+                      <div className="col-span-2 space-y-0.5 text-right">
+                        <div className="text-[12px] font-bold text-[#1D2433]">{row.buyerName}</div>
+                        <div className="text-[10px] text-[#98A2B3]">{row.buyerMeta}</div>
+                      </div>
 
-                    <div className="col-span-3 space-y-0.5 text-right">
-                      <div className="text-[12px] font-medium text-[#1D2433]">{row.inquiryText}</div>
-                      <div className="text-[10px] text-[#98A2B3]">{row.inquirySub}</div>
-                    </div>
+                      <div className="col-span-3 space-y-0.5 text-right">
+                        <div className="text-[12px] font-medium text-[#1D2433]">
+                          {row.inquiryText}
+                        </div>
+                        <div className="text-[10px] text-[#98A2B3]">{row.inquirySub}</div>
+                      </div>
 
-                    <div className="col-span-2 space-y-0.5 text-center">
-                      <div className="text-[12px] font-bold text-[#1D2433]">{row.productName}</div>
-                      <div className="text-[10px] text-[#98A2B3]">{row.productVolume}</div>
-                    </div>
+                      <div className="col-span-2 space-y-0.5 text-center">
+                        <div className="text-[12px] font-bold text-[#1D2433]">{row.productName}</div>
+                        <div className="text-[10px] text-[#98A2B3]">{row.productVolume}</div>
+                      </div>
 
-                    <div className="col-span-2 space-y-0.5 text-center">
-                      <div className="text-[12px] font-bold text-[#1D2433]">{row.botPrice}</div>
-                      <div className="text-[10px] text-[#98A2B3]">تومان / کیلوگرم</div>
-                    </div>
+                      <div className="col-span-2 space-y-0.5 text-center">
+                        <div className="text-[12px] font-bold text-[#1D2433]">{row.botPrice}</div>
+                        <div className="text-[10px] text-[#98A2B3]">تومان / کیلوگرم</div>
+                      </div>
 
-                    <div className="col-span-2 flex flex-col items-center gap-1">
-                      <Badge variant={status.variant} icon={status.icon}>
-                        {row.statusLabel}
-                      </Badge>
-                      <span className="text-[10px] text-[#98A2B3]">{row.timeLabel}</span>
-                    </div>
+                      <div className="col-span-2 flex flex-col items-center gap-1">
+                        <Badge variant={status.variant} icon={status.icon}>
+                          {row.statusLabel}
+                        </Badge>
+                        <span className="text-[10px] text-[#98A2B3]">{row.timeLabel}</span>
+                      </div>
 
-                    <div className="col-span-1 flex justify-end">
-                      <Button variant="outline-brand" size="xs" href="/chat">
-                        مداخله دستی
-                      </Button>
+                      <div className="col-span-1 flex justify-end">
+                        <Button variant="outline-brand" size="xs" href="/chat">
+                          مداخله دستی
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </div>
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-[#DFE3EB] bg-[#FAFBFD] px-5 py-3 text-[10px] text-[#98A2B3]">
           <span>قیمت‌ها پیشنهادی‌اند؛ تأیید نهایی معامله با فروشنده است.</span>
-          <span>نمایش ۴ مذاکره فعال</span>
+          <span>نمایش {toPersianDigits(botRows.length)} مذاکره فعال</span>
         </div>
       </Card>
 
       <div className="flex flex-col items-center justify-between gap-4 pt-1 sm:flex-row">
         <span className="text-[11px] text-[#98A2B3]">
-          همه ارقام و استعلام‌ها نمونه‌اند؛ این نما به داده زنده متصل نیست.
+          شاخص‌ها، نمودار و قیف نمونه‌اند؛ جدول مذاکرات از داده زنده فروشگاه خوانده می‌شود.
         </span>
 
         <Button

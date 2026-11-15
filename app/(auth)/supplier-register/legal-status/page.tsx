@@ -15,11 +15,40 @@ import RegisterShell from "@/components/register/RegisterShell";
 import Input from "@/components/ui/Input";
 import ProgressBar from "@/components/ui/ProgressBar";
 import { clampDigits, isValidNationalCode, toPersianDigits } from "@/lib/format";
+import {
+  authFetch,
+  authUpload,
+  resolveRegistrationId,
+  sellerErrorMessage,
+  SUPPLIER_REGISTRATION_STORAGE_KEY,
+  type ApiRegistrationDocType,
+  type ApiRegistrationDocument,
+  type ApiSupplierRegistration,
+} from "@/lib/api";
+
+/** بارگذاری یک مدرک؛ هر فراخوانی یک فایل و جایگاه آن را می‌فرستد */
+const uploadDocument = async (
+  registrationId: number,
+  file: File,
+  docType: ApiRegistrationDocType
+): Promise<ApiRegistrationDocument> => {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("doc_type", docType);
+
+  return authUpload<ApiRegistrationDocument>(
+    `/api/supplier-registrations/${registrationId}/documents`,
+    formData
+  );
+};
 
 export default function LegalStatusPage() {
   const router = useRouter();
   const [licenseDoc, setLicenseDoc] = useState<UploadedDoc | null>(null);
   const [idCardDoc, setIdCardDoc] = useState<UploadedDoc | null>(null);
+  // فایل خام برای بارگذاری multipart؛ UploadedDoc فقط برای نمایش است
+  const [licenseFile, setLicenseFile] = useState<File | null>(null);
+  const [idCardFile, setIdCardFile] = useState<File | null>(null);
   const [ownerName, setOwnerName] = useState("");
   const [nationalCode, setNationalCode] = useState("");
   const [errors, setErrors] = useState<{
@@ -29,6 +58,7 @@ export default function LegalStatusPage() {
     nationalCode?: string;
   }>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [apiError, setApiError] = useState("");
 
   const progress = useMemo(() => {
     const steps = [
@@ -63,17 +93,27 @@ export default function LegalStatusPage() {
     setErrors((previous) => ({ ...previous, [slot]: undefined }));
     const doc = describeDocument(file);
 
-    if (slot === "license") setLicenseDoc(doc);
-    else setIdCardDoc(doc);
+    if (slot === "license") {
+      setLicenseDoc(doc);
+      setLicenseFile(file);
+    } else {
+      setIdCardDoc(doc);
+      setIdCardFile(file);
+    }
   };
 
   const handleClearFile = (slot: "license" | "idcard") => {
-    if (slot === "license") setLicenseDoc(null);
-    else setIdCardDoc(null);
+    if (slot === "license") {
+      setLicenseDoc(null);
+      setLicenseFile(null);
+    } else {
+      setIdCardDoc(null);
+      setIdCardFile(null);
+    }
     setErrors((previous) => ({ ...previous, [slot]: undefined }));
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isSubmitting) return;
 
@@ -88,30 +128,58 @@ export default function LegalStatusPage() {
     if (Object.keys(nextErrors).length > 0) return;
 
     setIsSubmitting(true);
-    try {
-      const previous = JSON.parse(sessionStorage.getItem("omdeh-supplier-reg") || "{}");
-      sessionStorage.setItem(
-        "omdeh-supplier-reg",
-        JSON.stringify({
-          ...previous,
-          step2: {
-            ownerName,
-            ownerNationalId: nationalCode,
-            licenseFileName: licenseDoc?.title ?? "",
-            licenseFileSub: licenseDoc?.subtitle ?? "",
-            idCardFileName: idCardDoc?.title ?? "",
-            idCardFileSub: idCardDoc?.subtitle ?? "",
-          },
-        })
-      );
-    } catch {
-      // ادامه جریان بدون ذخیره‌سازی موقت
-    }
+    setApiError("");
 
-    window.setTimeout(() => {
-      setIsSubmitting(false);
+    try {
+      const registrationId = await resolveRegistrationId();
+      if (registrationId === null) {
+        setApiError("پرونده تأمین‌کننده پیدا نشد؛ از مرحله اول شروع کنید.");
+        return;
+      }
+
+      // PATCH کل مرحله ۲ را جایگزین می‌کند؛ فایل‌ها جداگانه بارگذاری می‌شوند
+      await authFetch<ApiSupplierRegistration>(
+        `/api/supplier-registrations/${registrationId}/step2`,
+        {
+          method: "PATCH",
+          body: { owner_name: ownerName.trim(), owner_national_code: nationalCode },
+        }
+      );
+
+      if (licenseFile) await uploadDocument(registrationId, licenseFile, "business_license");
+      if (idCardFile) await uploadDocument(registrationId, idCardFile, "national_id_card");
+
+      try {
+        const previous = JSON.parse(
+          sessionStorage.getItem(SUPPLIER_REGISTRATION_STORAGE_KEY) || "{}"
+        );
+        sessionStorage.setItem(
+          SUPPLIER_REGISTRATION_STORAGE_KEY,
+          JSON.stringify({
+            ...previous,
+            registrationId,
+            step2: {
+              ownerName,
+              ownerNationalId: nationalCode,
+              licenseFileName: licenseDoc?.title ?? "",
+              licenseFileSub: licenseDoc?.subtitle ?? "",
+              idCardFileName: idCardDoc?.title ?? "",
+              idCardFileSub: idCardDoc?.subtitle ?? "",
+            },
+          })
+        );
+      } catch {
+        // ادامه جریان بدون ذخیره‌سازی موقت
+      }
+
       router.push("/supplier-register/address");
-    }, 400);
+    } catch (error) {
+      setApiError(
+        sellerErrorMessage(error, "ذخیره مدارک و اطلاعات نماینده ممکن نشد؛ دوباره تلاش کنید.")
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -128,6 +196,12 @@ export default function LegalStatusPage() {
         className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12"
       >
         <div className="space-y-5 lg:col-span-8">
+          {apiError && (
+            <p className="rounded-[8px] border border-[#F5D0D6] bg-[#FFF5F6] px-3 py-2 text-right text-[11px] font-medium text-[#D92D43]">
+              {apiError}
+            </p>
+          )}
+
           <RegisterSection
             title="مجوزها و احراز هویت"
             description="مدارک خود را جهت تطبیق و بررسی بارگذاری کنید."

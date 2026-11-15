@@ -14,6 +14,14 @@ import ProgressBar from "@/components/ui/ProgressBar";
 import Select from "@/components/ui/Select";
 import { clampDigits, formatCoordinate, isValidPostalCode, toPersianDigits } from "@/lib/format";
 import type { MapPosition } from "@/components/MapPicker";
+import {
+  authFetch,
+  resolveRegistrationId,
+  sellerErrorMessage,
+  SUPPLIER_REGISTRATION_STORAGE_KEY,
+  type ApiRegistrationStep3Input,
+  type ApiSupplierRegistration,
+} from "@/lib/api";
 
 const MapPicker = dynamic(() => import("@/components/MapPicker"), {
   ssr: false,
@@ -90,6 +98,7 @@ export default function AddressPage() {
     postalCode?: string;
   }>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [apiError, setApiError] = useState("");
 
   const progress = useMemo(() => {
     const steps = [
@@ -133,7 +142,7 @@ export default function AddressPage() {
     ? toOptions(CITIES[form.province] ?? DEFAULT_CITIES)
     : [];
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isSubmitting) return;
 
@@ -151,27 +160,55 @@ export default function AddressPage() {
     if (Object.keys(nextErrors).length > 0) return;
 
     setIsSubmitting(true);
-    try {
-      const previous = JSON.parse(sessionStorage.getItem("omdeh-supplier-reg") || "{}");
-      sessionStorage.setItem(
-        "omdeh-supplier-reg",
-        JSON.stringify({
-          ...previous,
-          step3: {
-            ...form,
-            warehouseLat: position?.lat ?? null,
-            warehouseLng: position?.lng ?? null,
-          },
-        })
-      );
-    } catch {
-      // ادامه جریان بدون ذخیره‌سازی موقت
-    }
+    setApiError("");
 
-    window.setTimeout(() => {
-      setIsSubmitting(false);
+    try {
+      const registrationId = await resolveRegistrationId();
+      if (registrationId === null) {
+        setApiError("پرونده تأمین‌کننده پیدا نشد؛ از مرحله اول شروع کنید.");
+        return;
+      }
+
+      const body: ApiRegistrationStep3Input = {
+        province: form.province,
+        city: form.city.trim(),
+        address: form.address.trim(),
+        warehouse_name: form.warehouseName.trim(),
+        postal_code: form.postalCode,
+        warehouse_lat: position?.lat ?? null,
+        warehouse_lng: position?.lng ?? null,
+      };
+      await authFetch<ApiSupplierRegistration>(
+        `/api/supplier-registrations/${registrationId}/step3`,
+        { method: "PATCH", body }
+      );
+
+      try {
+        const previous = JSON.parse(
+          sessionStorage.getItem(SUPPLIER_REGISTRATION_STORAGE_KEY) || "{}"
+        );
+        sessionStorage.setItem(
+          SUPPLIER_REGISTRATION_STORAGE_KEY,
+          JSON.stringify({
+            ...previous,
+            registrationId,
+            step3: {
+              ...form,
+              warehouseLat: position?.lat ?? null,
+              warehouseLng: position?.lng ?? null,
+            },
+          })
+        );
+      } catch {
+        // ادامه جریان بدون ذخیره‌سازی موقت
+      }
+
       router.push("/supplier-register/review");
-    }, 400);
+    } catch (error) {
+      setApiError(sellerErrorMessage(error, "ذخیره موقعیت و نشانی انبار ممکن نشد؛ دوباره تلاش کنید."));
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -189,6 +226,12 @@ export default function AddressPage() {
         className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12"
       >
         <div className="space-y-5 lg:col-span-8">
+          {apiError && (
+            <p className="rounded-[8px] border border-[#F5D0D6] bg-[#FFF5F6] px-3 py-2 text-right text-[11px] font-medium text-[#D92D43]">
+              {apiError}
+            </p>
+          )}
+
           <RegisterSection
             title="موقعیت انبار اصلی"
             description="نشانی را روی نقشه جستجو کنید و پین را روی محل دقیق انبار قرار دهید."
