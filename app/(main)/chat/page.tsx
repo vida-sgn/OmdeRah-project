@@ -260,7 +260,17 @@ export default function ChatPage() {
     (message) => message.sender_role === "seller"
   )?.id;
   const supplierName = thread?.supplier_name ?? "";
-  const sellerAuthor = thread ? `${thread.rep_name} · ${thread.supplier_name}` : "";
+  // رشته‌های تازه‌ساخته (مثل گفتگوی یک کالا) مدیر فروش ندارند، پس فقط مبدأ می‌ماند
+  const threadSubtitle = thread
+    ? thread.rep_name
+      ? `${thread.location} · مدیر فروش: ${thread.rep_name}`
+      : thread.location
+    : "اطلاعات فروشنده از سرور خوانده می‌شود";
+  const sellerAuthor = thread
+    ? thread.rep_name
+      ? `${thread.rep_name} · ${thread.supplier_name}`
+      : thread.supplier_name
+    : "";
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-[#F7F8FA]" dir="rtl">
@@ -284,9 +294,7 @@ export default function ChatPage() {
               </div>
               <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#687385]">
                 <span>
-                  {thread
-                    ? `${thread.location} · مدیر فروش: ${thread.rep_name}`
-                    : "اطلاعات فروشنده از سرور خوانده می‌شود"}
+                  {threadSubtitle}
                 </span>
                 <Badge variant="success" icon={<CheckCircle2 className="h-3.5 w-3.5" />}>
                   هویت تأییدشده
@@ -427,6 +435,12 @@ export default function ChatPage() {
                       )
                     )}
 
+                    {thread.messages.length === 0 && thread.proposals.length === 0 && (
+                      <p className="rounded-[12px] border border-[#DFE3EB] bg-white px-6 py-8 text-center text-[12px] text-[#687385]">
+                        هنوز پیامی رد و بدل نشده است؛ اولین پیام یا پیشنهاد قیمت را بفرستید.
+                      </p>
+                    )}
+
                     {thread.proposals.map((proposal) => (
                       <ProposalCard
                         key={proposal.id}
@@ -538,7 +552,11 @@ export default function ChatPage() {
                     {thread?.product_title || "در حال دریافت کالا..."}
                   </h3>
                   <p className="text-[11px] text-[#687385]">
-                    {thread ? `${thread.bags_text} · ${thread.location}` : "—"}
+                    {thread
+                      ? thread.bags_text
+                        ? `${thread.bags_text} · ${thread.location}`
+                        : thread.location
+                      : "—"}
                   </p>
                   <p className="font-mono text-[10px] text-[#98A2B3]">{thread?.code ?? ""}</p>
                 </div>
@@ -628,7 +646,7 @@ export default function ChatPage() {
                 label="حداقل سفارش"
                 labelHint={invoice && `+ حمل ${faNumber(invoice.shipping_cost)} تومان`}
                 value={thread?.unit_weight_label ?? "—"}
-                valueHint={thread?.bags_text}
+                valueHint={thread?.bags_text || undefined}
               />
 
               <SummaryRow

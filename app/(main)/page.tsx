@@ -8,7 +8,6 @@ import {
   Search,
   X,
   CheckCircle2,
-  Star,
   MapPin,
   Clock,
   ShieldCheck,
@@ -23,7 +22,6 @@ import {
   Box,
   Shirt,
   LayoutGrid,
-  Sprout,
   Layers,
   PackageOpen,
   ArrowLeft,
@@ -34,6 +32,7 @@ import Card from "@/components/ui/Card";
 import Chip from "@/components/ui/Chip";
 import ProductCard, { type ProductCardData } from "@/components/ProductCard";
 import SectionHeader from "@/components/SectionHeader";
+import SupplierCard from "@/components/SupplierCard";
 import {
   apiErrorMessage,
   badgeVariantOf,
@@ -50,18 +49,6 @@ type Category = {
   title: string;
   count: string;
   icon: React.ComponentType<{ className?: string }>;
-};
-
-type Supplier = {
-  id: number;
-  name: string;
-  description: string;
-  responseTime: string;
-  experience: string;
-  productsCount: string;
-  rating: string;
-  image: string;
-  categoryIcon: React.ComponentType<{ className?: string }>;
 };
 
 type BuyRequestIcon = React.ComponentType<{ className?: string }>;
@@ -117,31 +104,6 @@ const toProductCard = (product: ApiProduct): ProductCardData => ({
   badgeVariant: badgeVariantOf(product.badge_variant),
   image: product.image_url,
   href: `/product?id=${product.id}`,
-});
-
-/**
- * آیکون هر تأمین‌کننده بر اساس شناسه؛ GET /api/suppliers فیلد آیکون ندارد،
- * پس این نگاشت سمت کلاینت می‌ماند و تأمین‌کننده ناشناخته آیکون بسته می‌گیرد.
- */
-const SUPPLIER_ICONS: Record<number, Supplier["categoryIcon"]> = {
-  1: Sprout,
-  2: Laptop,
-  3: Layers,
-};
-
-const SUPPLIER_FALLBACK_ICON = Package;
-
-/** تأمین‌کننده API → کارت صفحه اصلی؛ تعداد کالا و امتیاز با ارقام فارسی */
-const toSupplierCard = (supplier: ApiSupplier): Supplier => ({
-  id: supplier.id,
-  name: supplier.name,
-  description: supplier.description,
-  responseTime: supplier.response_time,
-  experience: supplier.experience,
-  productsCount: `${faNumber(supplier.products_count)} کالا`,
-  rating: toPersianDigits(supplier.rating.toFixed(1)),
-  image: supplier.image_url,
-  categoryIcon: SUPPLIER_ICONS[supplier.id] ?? SUPPLIER_FALLBACK_ICON,
 });
 
 /** آیکون کارت درخواست خرید؛ دسته رکوردهای API برچسب فارسی است، پس با کلمه کلیدی تطبیق می‌شود */
@@ -216,7 +178,7 @@ export default function HomePage() {
   const [buyRequests, setBuyRequests] = useState<BuyRequest[]>([]);
   const [isLoadingBuyRequests, setIsLoadingBuyRequests] = useState(true);
   const [buyRequestsError, setBuyRequestsError] = useState("");
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [suppliers, setSuppliers] = useState<ApiSupplier[]>([]);
   const [isLoadingSuppliers, setIsLoadingSuppliers] = useState(true);
   const [suppliersError, setSuppliersError] = useState("");
 
@@ -300,7 +262,7 @@ export default function HomePage() {
       try {
         const data = await getJSON<ListEnvelope<ApiSupplier>>("/api/suppliers");
         if (cancelled) return;
-        setSuppliers(data.items.map(toSupplierCard));
+        setSuppliers(data.items);
         setSuppliersError("");
       } catch (error) {
         if (!cancelled) setSuppliersError(apiErrorMessage(error));
@@ -322,10 +284,13 @@ export default function HomePage() {
     );
   };
 
+  // چیپ پرطرفدار هم کادر جستجو را پر می‌کند و هم مستقیم به صفحه نتایج می‌رود
   const selectTag = (tag: string) => {
     const isSelected = activeTag === tag;
     setActiveTag(isSelected ? "" : tag);
     setSearchQuery(isSelected ? "" : tag);
+
+    if (!isSelected) router.push(`/search?q=${encodeURIComponent(tag)}`);
   };
 
   const submitSearch = (event: React.FormEvent<HTMLFormElement>) => {
@@ -515,7 +480,7 @@ export default function HomePage() {
             <SectionHeader
               title="با خیال راحت، از معتبرها خرید کنید"
               description="تأمین‌کنندگانی با هویت تأییدشده و سابقه روشن در تجارت عمده"
-              href="/search"
+              href="/suppliers"
               linkLabel="همه تأمین‌کنندگان"
             />
 
@@ -533,79 +498,9 @@ export default function HomePage() {
                   تأمین‌کننده‌ای برای نمایش وجود ندارد.
                 </p>
               ) : (
-                suppliers.map((supplier) => {
-                  const CategoryIcon = supplier.categoryIcon;
-
-                  return (
-                    <Card
-                    key={supplier.id}
-                    as="article"
-                    padding="none"
-                    radius="xl"
-                    interactive
-                    className="flex flex-col overflow-hidden"
-                  >
-                    <div className="relative h-[115px] bg-[#F2F4F7]">
-                      <Image
-                        src={supplier.image}
-                        alt={supplier.name}
-                        fill
-                        sizes="(min-width: 768px) 33vw, 92vw"
-                        className="object-cover"
-                      />
-                    </div>
-
-                    <div className="flex flex-1 flex-col justify-between gap-4 p-5">
-                      <div className="space-y-3">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="space-y-1.5 text-right">
-                            <h3 className="text-[16px] font-bold text-[#1D2433]">{supplier.name}</h3>
-                            <Badge
-                              variant="success"
-                              rounded="md"
-                              icon={<CheckCircle2 className="h-3.5 w-3.5" />}
-                            >
-                              هویت تأییدشده
-                            </Badge>
-                          </div>
-
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DFE3EB] bg-[#F7F8FA] text-[#169B62]">
-                            <CategoryIcon className="h-5 w-5" />
-                          </span>
-                        </div>
-
-                        <div className="space-y-1 pt-1 text-right">
-                          <p className="text-[13px] font-medium text-[#1D2433]">
-                            {supplier.description}
-                          </p>
-                          <p className="text-[12px] text-[#687385]">{supplier.responseTime}</p>
-                        </div>
-                      </div>
-
-                      <div className="space-y-3.5 border-t border-[#F1F3F7] pt-3.5">
-                        <div className="flex items-center justify-between text-[12px] text-[#687385]">
-                          <span>{supplier.experience}</span>
-                          <span>{supplier.productsCount}</span>
-                          <span className="flex items-center gap-1 font-semibold text-[#1D2433]">
-                            {supplier.rating}
-                            <Star className="h-3.5 w-3.5 fill-[#F59E0B] text-[#F59E0B]" />
-                          </span>
-                        </div>
-
-                        <Button
-                          variant="outline-brand"
-                          size="sm"
-                          fullWidth
-                          href="/search"
-                          className="bg-[#F9FAFB]"
-                        >
-                          مشاهده فروشگاه
-                        </Button>
-                      </div>
-                    </div>
-                    </Card>
-                  );
-                })
+                suppliers.map((supplier) => (
+                  <SupplierCard key={supplier.id} supplier={supplier} />
+                ))
               )}
             </div>
           </section>

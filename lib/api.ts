@@ -59,6 +59,11 @@ export type ApiSupplier = {
   city: string;
 };
 
+/** GET /api/suppliers/{id}: تأمین‌کننده به‌همراه کالاهایش در همان فروشگاه */
+export type ApiSupplierDetail = ApiSupplier & {
+  products: ApiProduct[];
+};
+
 /** نقش حساب؛ «supplier» فقط نام تب فرم ورود است و API همیشه seller برمی‌گرداند */
 export type AccountRole = "buyer" | "seller";
 
@@ -216,6 +221,11 @@ export type ApiNegotiationDetail = ApiNegotiation & {
   invoice: ApiNegotiationInvoice;
   /** سفارشی که از این توافق ثبت شده؛ تا ثبت نشود null است */
   order: ApiOrder | null;
+};
+
+/** بدنه POST /api/buyer/negotiations؛ رشته گفتگو را برای همین کالا باز می‌کند */
+export type ApiBuyerNegotiationInput = {
+  product_id: number;
 };
 
 /* ——— بخش فروشنده ——— */

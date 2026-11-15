@@ -30,6 +30,7 @@ export const footerColumns: FooterColumn[] = [
     title: "برای خریداران",
     links: [
       { label: "جستجوی کالا", href: "/search" },
+      { label: "تأمین‌کنندگان", href: "/suppliers" },
       { label: "ثبت درخواست خرید", href: "/buyer/dashboard" },
       { label: "مذاکرات و پیش‌فاکتورها", href: "/buyer/negotiations" },
     ],
@@ -39,14 +40,15 @@ export const footerColumns: FooterColumn[] = [
     links: [
       { label: "ثبت‌نام تأمین‌کننده", href: "/supplier-register" },
       { label: "پنل فروشنده", href: "/seller/dashboard" },
-      { label: "گفتگو با خریداران", href: "/chat" },
+      { label: "گفتگو با خریداران", href: "/seller/chat" },
     ],
   },
   {
     title: "همراه شما",
     links: [
       { label: "ورود یا ثبت‌نام", href: "/login" },
-      { label: "کالای منتخب هفته", href: "/product" },
+      // اولین کالای منتخب صفحه اصلی؛ /product بدون شناسه صفحه ۴۰۴ می‌داد
+      { label: "کالای منتخب هفته", href: "/product?id=1" },
       { label: "پشتیبانی تلفنی", href: site.phoneHref },
     ],
   },

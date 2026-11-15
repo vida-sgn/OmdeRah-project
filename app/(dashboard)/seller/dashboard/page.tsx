@@ -19,6 +19,7 @@ import {
   authFetch,
   sellerErrorMessage,
   type ApiNegotiation,
+  type ApiNegotiationStatus,
   type ApiOrder,
   type ApiProduct,
   type ApiSellerChartPoint,
@@ -37,6 +38,7 @@ import {
   ArrowLeft,
   Bot,
   Calendar,
+  CheckCircle2,
   Clock,
   Eye,
   Plus,
@@ -45,8 +47,6 @@ import {
   TrendingUp,
   Truck,
 } from "lucide-react";
-
-type BotStatus = "confirm_needed" | "shipping_check" | "near_floor" | "bot_replied";
 
 type BotNegotiationRow = {
   id: number;
@@ -57,7 +57,8 @@ type BotNegotiationRow = {
   productName: string;
   productVolume: string;
   botPrice: string;
-  statusType: BotStatus;
+  /** وضعیت زنده پرونده؛ نشان و آیکون ردیف از همین مقدار ساخته می‌شود */
+  status: ApiNegotiationStatus;
   statusLabel: string;
   timeLabel: string;
   highlighted: boolean;
@@ -81,14 +82,13 @@ const STAT_ICONS: Record<string, React.ReactNode> = {
  */
 const BOT_ROW_PRESENTATION: Omit<
   BotNegotiationRow,
-  "id" | "productName" | "productVolume" | "botPrice" | "statusLabel" | "timeLabel"
+  "id" | "productName" | "productVolume" | "botPrice" | "status" | "statusLabel" | "timeLabel"
 >[] = [
   {
     buyerName: "بازرگانی سپهر",
     buyerMeta: "تهران · خریدار تأییدشده",
     inquiryText: "درخواست تخفیف برای خرید ۵ تن",
     inquirySub: "استعلام ورودی · مذاکره با ربات",
-    statusType: "confirm_needed",
     highlighted: true,
   },
   {
@@ -96,7 +96,6 @@ const BOT_ROW_PRESENTATION: Omit<
     buyerMeta: "اصفهان · ۳ خرید پیشین",
     inquiryText: "تحویل ۵ سه‌شنبه در انبار اصفهان",
     inquirySub: "استعلام ورودی · مذاکره با ربات",
-    statusType: "shipping_check",
     highlighted: false,
   },
   {
@@ -104,7 +103,6 @@ const BOT_ROW_PRESENTATION: Omit<
     buyerMeta: "شیراز · خریدار تأییدشده",
     inquiryText: "پیشنهاد خریدار: هر کیلو ۱۵۵,۰۰۰ تومان",
     inquirySub: "استعلام ورودی · مذاکره با ربات",
-    statusType: "near_floor",
     highlighted: true,
   },
   {
@@ -112,7 +110,6 @@ const BOT_ROW_PRESENTATION: Omit<
     buyerMeta: "کرج · ۱ خرید پیشین",
     inquiryText: "استعلام موجودی و بسته‌بندی ۱۰ کیلویی",
     inquirySub: "استعلام ورودی · مذاکره با ربات",
-    statusType: "bot_replied",
     highlighted: false,
   },
 ];
@@ -124,15 +121,19 @@ const botRowOf = (negotiation: ApiNegotiation, index: number): BotNegotiationRow
   productName: negotiation.product_title,
   productVolume: negotiation.unit_weight_label,
   botPrice: faNumber(negotiation.last_offer_price),
+  status: negotiation.status,
   statusLabel: negotiation.status_label,
   timeLabel: faRelativeTime(negotiation.updated_at || negotiation.created_at),
 });
 
-const BOT_STATUS_BADGE: Record<BotStatus, { variant: BadgeVariant; icon: React.ReactNode }> = {
-  confirm_needed: { variant: "warning", icon: <Clock className="h-3 w-3" /> },
-  shipping_check: { variant: "info", icon: <Truck className="h-3 w-3" /> },
-  near_floor: { variant: "warning", icon: <AlertTriangle className="h-3 w-3" /> },
-  bot_replied: { variant: "info", icon: <Bot className="h-3 w-3" /> },
+/** نشان هر ردیف از وضعیت زنده مذاکره می‌آید، نه از ستون‌های نمایشی نمونه */
+const NEGOTIATION_STATUS_BADGE: Record<
+  ApiNegotiationStatus,
+  { variant: BadgeVariant; icon: React.ReactNode }
+> = {
+  negotiating: { variant: "warning", icon: <Clock className="h-3 w-3" /> },
+  agreed: { variant: "success", icon: <CheckCircle2 className="h-3 w-3" /> },
+  expired: { variant: "neutral", icon: <AlertTriangle className="h-3 w-3" /> },
 };
 
 export default function SellerDashboardPage() {
@@ -732,7 +733,7 @@ export default function SellerDashboardPage() {
           <Button
             variant="outline-brand"
             size="xs"
-            href="/chat"
+            href="/seller/chat"
             leftIcon={<ArrowLeft className="h-3 w-3" />}
             className="self-start bg-[#FAFBFD] sm:self-auto"
           >
@@ -766,7 +767,7 @@ export default function SellerDashboardPage() {
                 </div>
               ) : (
                 botRows.map((row) => {
-                  const status = BOT_STATUS_BADGE[row.statusType];
+                  const status = NEGOTIATION_STATUS_BADGE[row.status];
 
                   return (
                     <div
@@ -807,7 +808,11 @@ export default function SellerDashboardPage() {
                       </div>
 
                       <div className="col-span-1 flex justify-end">
-                        <Button variant="outline-brand" size="xs" href="/chat">
+                        <Button
+                          variant="outline-brand"
+                          size="xs"
+                          href={`/seller/chat?id=${row.id}`}
+                        >
                           مداخله دستی
                         </Button>
                       </div>

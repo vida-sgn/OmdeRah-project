@@ -3,7 +3,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import Image from "next/image";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Bookmark,
   Check,
@@ -27,7 +27,11 @@ import {
   ApiError,
   apiErrorMessage,
   badgeVariantOf,
+  buyerErrorMessage,
   getJSON,
+  postJSON,
+  type ApiBuyerNegotiationInput,
+  type ApiNegotiation,
   type ApiProduct,
 } from "@/lib/api";
 import { faNumber, toEnglishDigits, toPersianDigits } from "@/lib/format";
@@ -183,6 +187,7 @@ export default function ProductComparePage() {
 }
 
 function ProductDetail() {
+  const router = useRouter();
   const productId = useSearchParams().get("id");
   const [product, setProduct] = useState<ApiProduct | null>(null);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "missing" | "error">(
@@ -199,6 +204,8 @@ function ProductDetail() {
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [copiedToast, setCopiedToast] = useState(false);
+  const [isStartingChat, setIsStartingChat] = useState(false);
+  const [chatError, setChatError] = useState("");
 
   // کالا از GET /api/products/{id} خوانده می‌شود؛ ۴۰۴ به EmptyState می‌رسد
   useEffect(() => {
@@ -245,6 +252,30 @@ function ProductDetail() {
 
   const unitPrice = selectedSupplier.prices[activeTier];
   const formattedTotal = faNumber(unitPrice * TIER_CONFIG[activeTier].weightKg);
+
+  // گفت‌وگو با تأمین‌کننده: رشته مذاکره برای همین کالا ساخته می‌شود و گفتگو باز می‌شود
+  const startNegotiation = async () => {
+    if (!product || isStartingChat) return;
+
+    setIsStartingChat(true);
+    setChatError("");
+
+    try {
+      const body: ApiBuyerNegotiationInput = { product_id: product.id };
+      const negotiation = await postJSON<ApiNegotiation>("/api/buyer/negotiations", body, {
+        withToken: true,
+      });
+      router.push(`/chat?id=${negotiation.id}`);
+    } catch (error) {
+      // ۴۰۹ یعنی نام تأمین‌کننده به هیچ حساب فروشنده‌ای وصل نیست؛ تکرار درخواست کمکی نمی‌کند
+      setChatError(
+        error instanceof ApiError && error.status === 409
+          ? "این تأمین‌کننده هنوز حساب فروشنده ندارد؛ فعلاً امکان گفتگو با او نیست."
+          : buyerErrorMessage(error, "شروع گفتگو ممکن نشد؛ دوباره تلاش کنید.")
+      );
+      setIsStartingChat(false);
+    }
+  };
 
   const handleShare = async () => {
     if (typeof window === "undefined") return;
@@ -642,7 +673,9 @@ function ProductDetail() {
                   <Button
                     variant="primary"
                     size="md"
-                    href="/chat"
+                    onClick={() => void startNegotiation()}
+                    isLoading={isStartingChat}
+                    loadingText="در حال شروع گفتگو..."
                     className="flex-1 px-7 md:flex-initial"
                   >
                     گفت‌وگو و مذاکره
@@ -656,6 +689,12 @@ function ProductDetail() {
                     درخواست پیش‌فاکتور
                   </Button>
                 </div>
+
+                {chatError && (
+                  <p className="w-full rounded-[8px] border border-[#F5D0D6] bg-[#FFF5F6] px-3 py-2 text-right text-[11px] font-medium text-[#D92D43]">
+                    {chatError}
+                  </p>
+                )}
               </div>
             </div>
           </Card>
