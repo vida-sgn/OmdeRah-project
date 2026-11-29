@@ -19,6 +19,10 @@ export default function AuthModal({ isOpen, onClose, defaultRole = "buyer" }: Au
   // نقش از پاسخ API خوانده می‌شود (تب تأمین‌کننده با نقش seller برمی‌گردد)
   const handleSuccess = (role: AccountRole) => {
     onClose();
+    if (role === "admin") {
+      router.push("/admin");
+      return;
+    }
     router.push(role === "buyer" ? "/buyer/dashboard" : "/seller/dashboard");
   };
 

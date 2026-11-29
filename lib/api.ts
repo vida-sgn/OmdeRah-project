@@ -26,6 +26,8 @@ export type ApiCategory = {
   product_count: number;
 };
 
+export type ApiProductStatus = "pending" | "approved" | "hidden";
+
 /** یک کالای عمده؛ GET /api/products و GET /api/products/{id} */
 export type ApiProduct = {
   id: number;
@@ -45,6 +47,7 @@ export type ApiProduct = {
   rating_value: number;
   ready_to_ship: boolean;
   created_by: number | null;
+  status?: ApiProductStatus;
 };
 
 /** یک قلم شمارش زنده کاتالوگ؛ GET /api/products/facets */
@@ -84,11 +87,15 @@ export type ApiSupplierDetail = ApiSupplier & {
 };
 
 /** نقش حساب؛ «supplier» فقط نام تب فرم ورود است و API همیشه seller برمی‌گرداند */
-export type AccountRole = "buyer" | "seller";
+export type AccountRole = "buyer" | "seller" | "admin";
 
 export type AuthUser = {
   id: number;
   phone: string;
+  email?: string;
+  email_verified?: boolean;
+  has_password?: boolean;
+  is_active?: boolean;
   role: AccountRole;
 };
 
@@ -96,12 +103,28 @@ export type SendOtpResponse = {
   phone: string;
   role: AccountRole;
   /** فقط برای محیط توسعه؛ با اتصال سرویس پیامک حذف می‌شود */
-  dev_code: string;
+  dev_code?: string;
   expires_in_seconds: number;
 };
 
 export type VerifyOtpResponse = {
   token: string;
+  user: AuthUser;
+};
+
+export type AuthMessageResponse = {
+  message: string;
+};
+
+export type SendEmailVerificationResponse = {
+  email: string;
+  expires_in_seconds: number;
+  /** فقط در حالت توسعه (EMAIL_PROVIDER=console) برگردانده می‌شود */
+  dev_token?: string;
+};
+
+export type VerifyEmailResponse = {
+  message: string;
   user: AuthUser;
 };
 
@@ -301,7 +324,13 @@ export type ApiSellerProductInput = {
 /* ——— ثبت‌نام تأمین‌کننده ——— */
 
 /** وضعیت پرونده؛ فقط draft قابل ویرایش و ارسال است */
-export type ApiRegistrationStatus = "draft" | "submitted";
+export type ApiRegistrationStatus =
+  | "draft"
+  | "submitted"
+  | "under_review"
+  | "approved"
+  | "rejected"
+  | "suspended";
 
 /** دو جایگاه بارگذاری مدارک مرحله ۲ */
 export type ApiRegistrationDocType = "business_license" | "national_id_card";
@@ -342,10 +371,39 @@ export type ApiSupplierRegistration = {
   warehouse_lng: number | null;
   /** کد پیگیری که سرور هنگام ارسال می‌سازد؛ روی پیش‌نویس رشته خالی است */
   tracking_code: string;
+  status_reason?: string;
+  reviewed_at?: number | null;
+  reviewed_by?: number | null;
   submitted_at: number | null;
   created_at: number;
   updated_at: number;
   documents: ApiRegistrationDocument[];
+};
+
+/* ——— پنل مدیریت (Admin) ——— */
+
+export type ApiAdminDashboardStats = {
+  total_users: number;
+  total_buyers: number;
+  total_sellers: number;
+  total_admins: number;
+  pending_supplier_verifications: number;
+  total_products: number;
+  total_orders: number;
+  total_buy_requests: number;
+  recent_users_7d: number;
+  recent_orders_7d: number;
+  recent_buy_requests_7d: number;
+};
+
+export type ApiAdminSupplierRegistration = Omit<ApiSupplierRegistration, "documents"> & {
+  documents?: ApiRegistrationDocument[];
+};
+
+export type ApiAdminCategoryInput = {
+  slug: string;
+  title: string;
+  sort_order?: number;
 };
 
 /** بدنه POST /api/supplier-registrations و PATCH …/step1 */

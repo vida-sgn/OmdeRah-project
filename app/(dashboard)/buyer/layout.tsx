@@ -20,7 +20,11 @@ const NAV_ITEMS: SidebarItem[] = [
 export default function BuyerDashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
-  const activeId = pathname.startsWith("/buyer/negotiations") ? "negotiations" : "overview";
+  const activeId = pathname.startsWith("/buyer/settings")
+    ? "settings"
+    : pathname.startsWith("/buyer/negotiations")
+      ? "negotiations"
+      : "overview";
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-[#F7F8FA] lg:flex-row" dir="rtl">
@@ -31,6 +35,7 @@ export default function BuyerDashboardLayout({ children }: { children: React.Rea
         businessMeta="حساب نمونه · تهران"
         items={NAV_ITEMS}
         activeId={activeId}
+        settingsHref="/buyer/settings"
         supportTitle="در مسیر خرید همراه شماییم"
         supportText="برای اعتبار و پیگیری سفارش از پشتیبانی راهنمایی بگیرید."
         supportAction={

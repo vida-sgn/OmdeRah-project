@@ -32,6 +32,10 @@ export default function LoginPage() {
 
   // نقش از پاسخ API خوانده می‌شود (تب تأمین‌کننده با نقش seller برمی‌گردد)
   const handleSuccess = (role: AccountRole) => {
+    if (role === "admin") {
+      router.push("/admin");
+      return;
+    }
     router.push(role === "buyer" ? "/buyer/dashboard" : "/seller/dashboard");
   };
 

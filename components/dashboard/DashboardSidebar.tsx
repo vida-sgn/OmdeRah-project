@@ -28,6 +28,7 @@ interface DashboardSidebarProps {
   supportText: string;
   supportAction: React.ReactNode;
   backLabel?: string;
+  settingsHref?: string;
   className?: string;
 }
 
@@ -45,6 +46,7 @@ export default function DashboardSidebar({
   supportText,
   supportAction,
   backLabel = "بازگشت به بازار",
+  settingsHref,
   className,
 }: DashboardSidebarProps) {
   const isDark = tone === "dark";
@@ -121,22 +123,38 @@ export default function DashboardSidebar({
     );
   };
 
-  const renderSettings = (id: string, label: string, Icon: typeof Building2) => (
-    <button
-      key={id}
-      type="button"
-      onClick={() => onSelect?.(id)}
-      className={cn(
-        "flex h-[38px] w-full items-center gap-2.5 rounded-[8px] px-3 text-[12px] font-medium transition-colors cursor-pointer",
-        isDark
+  const renderSettings = (id: string, label: string, Icon: typeof Building2, href?: string) => {
+    const isActive = activeId === id;
+    const classes = cn(
+      "flex h-[38px] w-full items-center gap-2.5 rounded-[8px] px-3 text-[12px] font-medium transition-colors cursor-pointer",
+      isActive
+        ? itemActive
+        : isDark
           ? "text-gray-300 hover:bg-white/5 hover:text-white"
           : "text-[#475467] hover:bg-[#F7F8FA]"
-      )}
-    >
-      <Icon className={cn("h-4 w-4", isDark ? "text-gray-400" : "text-[#687385]")} />
-      <span>{label}</span>
-    </button>
-  );
+    );
+
+    if (href) {
+      return (
+        <Link key={id} href={href} className={classes} aria-current={isActive ? "page" : undefined}>
+          <Icon className={cn("h-4 w-4", isActive ? "text-[#D92D43]" : isDark ? "text-gray-400" : "text-[#687385]")} />
+          <span>{label}</span>
+        </Link>
+      );
+    }
+
+    return (
+      <button
+        key={id}
+        type="button"
+        onClick={() => onSelect?.(id)}
+        className={classes}
+      >
+        <Icon className={cn("h-4 w-4", isDark ? "text-gray-400" : "text-[#687385]")} />
+        <span>{label}</span>
+      </button>
+    );
+  };
 
   return (
     <aside
@@ -189,7 +207,7 @@ export default function DashboardSidebar({
             </div>
           )}
           {renderSettings("business-info", "اطلاعات کسب‌وکار", Building2)}
-          {renderSettings("settings", "تنظیمات حساب", Settings)}
+          {renderSettings("settings", "تنظیمات حساب", Settings, settingsHref)}
         </div>
       </div>
 

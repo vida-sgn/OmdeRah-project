@@ -2,22 +2,29 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname } from "next/navigation";
 import DashboardSidebar, { type SidebarItem } from "@/components/dashboard/DashboardSidebar";
 import { site } from "@/lib/site";
 import { BarChart2, Bot, Box, ClipboardList, CreditCard, FileText, LayoutGrid } from "lucide-react";
 
 const NAV_ITEMS: SidebarItem[] = [
-  { id: "overview", label: "نمای کلی عملکرد", icon: LayoutGrid },
-  { id: "products", label: "کالاهای عمده", icon: Box, badge: "۶۴" },
-  { id: "orders", label: "سفارش‌ها", icon: ClipboardList, badge: "۲۳" },
-  { id: "bot-negotiations", label: "مذاکرات ربات", icon: Bot, badge: "۶" },
-  { id: "invoices", label: "پیش‌فاکتورها", icon: FileText },
-  { id: "torob", label: "تحلیل ترب", icon: BarChart2 },
-  { id: "payouts", label: "تسویه و پرداخت", icon: CreditCard },
+  { id: "overview", label: "نمای کلی عملکرد", icon: LayoutGrid, href: "/seller/dashboard" },
+  { id: "products", label: "کالاهای عمده", icon: Box, badge: "۶۴", href: "/seller/dashboard" },
+  { id: "orders", label: "سفارش‌ها", icon: ClipboardList, badge: "۲۳", href: "/seller/dashboard" },
+  { id: "bot-negotiations", label: "مذاکرات ربات", icon: Bot, badge: "۶", href: "/seller/chat" },
+  { id: "invoices", label: "پیش‌فاکتورها", icon: FileText, href: "/seller/dashboard" },
+  { id: "torob", label: "تحلیل ترب", icon: BarChart2, href: "/seller/dashboard" },
+  { id: "payouts", label: "تسویه و پرداخت", icon: CreditCard, href: "/seller/dashboard" },
 ];
 
 export default function SellerDashboardLayout({ children }: { children: React.ReactNode }) {
-  const [activeId, setActiveId] = useState("overview");
+  const pathname = usePathname();
+  const [selectedId, setSelectedId] = useState("overview");
+  const activeId = pathname.startsWith("/seller/settings")
+    ? "settings"
+    : pathname.startsWith("/seller/chat")
+      ? "bot-negotiations"
+      : selectedId;
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-[#F7F8FA] lg:flex-row" dir="rtl">
@@ -29,7 +36,11 @@ export default function SellerDashboardLayout({ children }: { children: React.Re
         verified
         items={NAV_ITEMS}
         activeId={activeId}
-        onSelect={setActiveId}
+        onSelect={(id) => {
+          if (id === "settings") return;
+          setSelectedId(id);
+        }}
+        settingsHref="/seller/settings"
         supportTitle="همراه رشد کسب‌وکار شما"
         supportText="پشتیبانی فروشندگان، شنبه تا پنج‌شنبه، ساعت ۹ تا ۱۸"
         supportAction={
