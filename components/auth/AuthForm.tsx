@@ -7,6 +7,7 @@ import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import Tabs from "@/components/ui/Tabs";
 import {
+  ApiError,
   apiErrorMessage,
   postJSON,
   setToken,
@@ -256,7 +257,13 @@ export default function AuthForm({
       setToken(response.token);
       onSuccess(response.user.role);
     } catch (error) {
-      setPasswordError(apiErrorMessage(error, "شماره همراه/ایمیل یا رمز عبور نادرست است."));
+      if (error instanceof ApiError && error.status === 401) {
+        setPasswordError("شماره همراه/ایمیل یا رمز عبور نادرست است.");
+      } else if (error instanceof ApiError && error.status === 403) {
+        setPasswordError("حساب کاربری شما مسدود شده است.");
+      } else {
+        setPasswordError(apiErrorMessage(error, "شماره همراه/ایمیل یا رمز عبور نادرست است."));
+      }
     } finally {
       setIsSubmitting(false);
     }
