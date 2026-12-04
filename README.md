@@ -1,5 +1,7 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+> **Note:** The Go backend has been moved to a separate repository (`OmdeRah-backend`). To run both frontend and backend locally with Docker, use `docker compose up --build`.
+
 ## Getting Started
 
 First, run the development server:
