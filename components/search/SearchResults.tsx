@@ -1,8 +1,8 @@
 // components/search/SearchResults.tsx
 "use client";
 
-import { use, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Check, Search } from "lucide-react";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import ProductCard, { type ProductCardData } from "@/components/ProductCard";
@@ -59,12 +59,10 @@ const toProductCard = (product: ApiProduct): ProductCardData => ({
   image: product.image_url,
 });
 
-export default function SearchResults({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string | string[]; category?: string | string[] }>;
-}) {
-  const { q, category } = use(searchParams);
+export default function SearchResults() {
+  const searchParams = useSearchParams();
+  const q = searchParams.get("q") ?? undefined;
+  const category = searchParams.get("category") ?? undefined;
   // کوئری ممکن است از هدر یا صفحه اصلی بیاید؛ «q» و «query» هر دو پذیرفته می‌شوند
   const rawQuery = (Array.isArray(q) ? q[0] : q) ?? "";
   const query = rawQuery.trim();

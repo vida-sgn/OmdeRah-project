@@ -7,15 +7,11 @@ export const metadata: Metadata = {
   title: "جستجوی کالای عمده",
 };
 
-export default function SearchPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string | string[]; category?: string | string[] }>;
-}) {
+export default function SearchPage() {
   return (
     // کوئری و دسته در زمان درخواست معلوم می‌شوند؛ نتایج داخل Suspense استریم می‌شود
     <Suspense fallback={null}>
-      <SearchResults searchParams={searchParams} />
+      <SearchResults />
     </Suspense>
   );
 }
