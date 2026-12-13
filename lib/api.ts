@@ -1,6 +1,8 @@
 // lib/api.ts
 // کلاینت کوچک API بک‌اند عمده‌راه (Go)؛ آدرس پایه از NEXT_PUBLIC_API_URL خوانده می‌شود.
 
+import demoData from "./demo-data.json";
+
 /** آدرس پایه بک‌اند؛ اسلش انتهایی حذف می‌شود تا مسیرها یکدست بمانند */
 export const API_BASE_URL = (
   (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").trim() || "http://localhost:8080"
@@ -600,11 +602,57 @@ async function readResponse<T>(response: Response): Promise<T> {
   return payload as T;
 }
 
-/** GET عمومی برای مسیرهای بدون احراز هویت */
-export const getJSON = <T>(
+/**
+ * داده نمونه داخلی برای دمو: وقتی بک‌اند در دسترس نیست، مسیرهای عمومی
+ * کاتالوگ از داده seed ذخیره‌شده پاسخ می‌گیرند تا سایت همیشه قابل نمایش باشد.
+ */
+function demoFallback<T>(path: string): T | undefined {
+  const [pathname, query = ""] = path.split("?");
+  const params = new URLSearchParams(query);
+  const perPage = Number(params.get("per_page")) || undefined;
+  const page = <U,>(envelope: { items: U[]; total: number }) => ({
+    items: perPage ? envelope.items.slice(0, perPage) : envelope.items,
+    total: envelope.total,
+    page: 1,
+    per_page: perPage ?? envelope.items.length,
+    total_pages: 1,
+  });
+
+  if (pathname === "/api/categories") return demoData.categories as T;
+  if (pathname === "/api/products/facets") return demoData.facets as T;
+  if (pathname === "/api/products") return page(demoData.products) as T;
+  if (pathname === "/api/buy-requests") return page(demoData.buyRequests) as T;
+  if (pathname === "/api/suppliers") return page(demoData.suppliers) as T;
+
+  const productMatch = /^\/api\/products\/(\d+)$/.exec(pathname);
+  if (productMatch) {
+    return demoData.products.items.find(
+      (item) => item.id === Number(productMatch[1])
+    ) as T | undefined;
+  }
+
+  const supplierMatch = /^\/api\/suppliers\/(\d+)$/.exec(pathname);
+  if (supplierMatch) {
+    const details = demoData.supplierDetails as Record<string, unknown>;
+    return details[supplierMatch[1]] as T | undefined;
+  }
+
+  return undefined;
+}
+
+/** GET عمومی برای مسیرهای بدون احراز هویت؛ در نبود بک‌اند، داده نمونه دمو */
+export const getJSON = async <T>(
   path: string,
   options: Omit<RequestOptions, "method" | "body"> = {}
-): Promise<T> => request<T>(path, { ...options, method: "GET" });
+): Promise<T> => {
+  try {
+    return await request<T>(path, { ...options, method: "GET" });
+  } catch (error) {
+    const fallback = demoFallback<T>(path);
+    if (fallback !== undefined) return fallback;
+    throw error;
+  }
+};
 
 /** POST با بدنه JSON */
 export const postJSON = <T>(
